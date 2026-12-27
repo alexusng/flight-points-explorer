@@ -1,4 +1,4 @@
-import { CABIN_LABELS, type SearchQuery } from '../domain/types'
+import { CABIN_LABELS, CABINS, type SearchQuery } from '../domain/types'
 import { PARTNERS } from '../points/partners'
 import type { ImportFile } from './parse'
 
@@ -61,13 +61,16 @@ function limits(query: SearchQuery): string {
   return `\n\nWhere the connector has its own setting for one of these, use it. Otherwise skip it, because my app filters the results:\n${lines.map((l) => `- ${l}`).join('\n')}`
 }
 
+/** Cheap economy seats can fill a mixed search, and a reply that runs out of room loses whatever comes last. */
+const EACH_CABIN = `Run a separate search for each cabin, in this order: ${CABINS.toReversed().map((c) => CABIN_LABELS[c].toLowerCase()).join(', ')}. Do not stop after one cabin, even if it has many results.\n\n`
+
 /** Instructions for an AI assistant that already has an award-search connector. */
 export function buildPrompt(query: SearchQuery): string {
   const cabin = query.cabin === 'any' ? 'any cabin' : CABIN_LABELS[query.cabin].toLowerCase()
   const dates = query.startDate === query.endDate ? query.startDate : `${query.startDate} through ${query.endDate}`
   return `${PROMPT_OPENING} from ${query.origin} to ${query.destination}, departing ${dates}, ${cabin}, for ${query.passengers} traveler(s).${limits(query)}
 
-Get all the results: go through every page the connector offers, and search smaller date ranges if it cuts the list short. Copy every one in the order it comes. Do not sort, filter, summarize or remove repeats: my app does that.
+${query.cabin === 'any' ? EACH_CABIN : ''}I want as many results as possible, not only the cheapest. Ask the connector for the most results it allows per search, and go through every page it offers. A full page usually means there are more, so keep going until a page comes back empty or short. Search smaller date ranges if it cuts the list short. Copy every one in the order it comes. Do not sort, filter, summarize or remove repeats: my app does that.
 
 Reply with one JSON code block in exactly this format and nothing else. The row below is only an example:
 
@@ -89,4 +92,4 @@ Rules:
 }
 
 /** For the same chat, which already has the search and the format. */
-export const FOLLOW_UP_PROMPT = `${FOLLOW_UP_OPENING}. Send the results you have not sent me yet, including any pages or dates you have not checked, in the same JSON format and with the same rules. ${WHEN_FULL} If there is nothing left, return an empty "rows" list.`
+export const FOLLOW_UP_PROMPT = `${FOLLOW_UP_OPENING}. Send the results you have not sent me yet, including any cabins, pages or dates you have not checked, in the same JSON format and with the same rules. ${WHEN_FULL} If there is nothing left, return an empty "rows" list.`

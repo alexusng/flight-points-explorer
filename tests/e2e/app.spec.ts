@@ -246,6 +246,19 @@ test('the page is not allowed to contact other sites', async ({ page }) => {
   problems.get(page)!.splice(0)
 })
 
+test('says when only one cabin came back', async ({ page }) => {
+  const note = page.getByText('Only business came back.')
+  await importText(page, file(offer()))
+  await expect(note).toBeVisible()
+  await page.getByText('Filters', { exact: true }).click()
+  await page.getByRole('combobox', { name: 'Cabin' }).selectOption('business')
+  await expect(note).toHaveCount(0)
+  await page.getByRole('link', { name: 'Search', exact: true }).click()
+  await importText(page, file(offer(), offer({ cabin: 'economy', flightNumber: 'EX2' })))
+  await expect(page.locator('#results-title')).toHaveText('2 flights for 1 traveler')
+  await expect(note).toHaveCount(0)
+})
+
 test('sorts and filters several flights', async ({ page }, info) => {
   await importText(page, file(
     offer({ arrivalAt: `${inDays(21)}T14:20`, durationMinutes: 800, stops: 0 }),
@@ -292,10 +305,10 @@ for (const [name, url] of [['Claude', 'https://claude.ai/new'], ['ChatGPT', 'htt
 
 test('adds more results from a follow-up and from a new search', async ({ page }) => {
   await importText(page, file(offer()))
-  await page.getByText('Get more results').click()
+  await page.getByText('Get more results', { exact: true }).click()
   await importText(page, file(offer(), offer({ flightNumber: 'EX2' })))
   await expect(page.locator('#results-title')).toHaveText('2 flights for 1 traveler')
-  await page.getByText('Get more results').click()
+  await page.getByText('Get more results', { exact: true }).click()
   await importText(page, file())
   await expect(page.getByRole('alert')).toContainText('no more flights')
   await expect(page.getByText('Can you use Seats.aero in this chat?')).toHaveCount(0)

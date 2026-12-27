@@ -43,6 +43,7 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
   const { open, dialog } = useFlightDialog({ groups, offers, passengers, prefs, library, storageFull, onLibrary })
   const currencies = new Set(offers.flatMap((o) => o.taxes?.currency ?? []))
   const cabins = new Set(offers.map((o) => o.cabin))
+  const onlyCabin = filters.cabin === 'all' && cabins.size === 1 ? offers[0]!.cabin : null
   const active = Object.entries(filters).filter(([key, value]) => Array.isArray(value) ? value.length > 0 : value !== NO_FILTERS[key as keyof Filters]).length
   const update = (change: Partial<Filters>) => {
     onFilters({ ...filters, ...change })
@@ -70,6 +71,11 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
         </label>
       </div>
       {warnings.map((w) => <p key={w} className="note mt-3">{w}</p>)}
+      {onlyCabin && (
+        <p className="note mt-3">
+          Only {CABIN_LABELS[onlyCabin].toLowerCase()} came back. Other cabins may be missing. Use Get more results below, or start a new search for one cabin and add it to these.
+        </p>
+      )}
 
       <p className="mt-4 mb-1 text-sm font-medium" id="sort-label">Sort by</p>
       <div role="group" aria-labelledby="sort-label" className="grid grid-cols-5 gap-1 rounded-xl border border-line bg-card p-1 sm:max-w-md">

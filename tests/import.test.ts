@@ -172,6 +172,13 @@ describe('mergeImports', () => {
 })
 
 describe('prompt limits', () => {
+  it('searches each cabin separately only when any cabin will do', () => {
+    expect(buildPrompt(query)).toContain('in this order: first, business, premium economy, economy.')
+    expect(buildPrompt({ ...query, cabin: 'business' })).not.toContain('separate search for each cabin')
+  })
+  it('asks for more than the first page', () => {
+    for (const cabin of ['any', 'business'] as const) expect(buildPrompt({ ...query, cabin })).toContain('as many results as possible')
+  })
   it('states only the limits that were chosen', () => {
     expect(buildPrompt(query)).not.toContain('its own setting')
     expect(buildPrompt(query)).toContain('Do not sort, filter')
