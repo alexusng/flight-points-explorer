@@ -69,6 +69,44 @@ test('imports results, groups one flight and ranks unknown prices last', async (
   await expect(page.locator('ol ul button')).toHaveCount(3)
 })
 
+test('picks both dates in one popup', async ({ page }, info) => {
+  const label = (days: number) => new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+    .format(new Date(`${inDays(days)}T00:00`))
+  const day = (days: number) => page.getByRole('button', { name: label(days), exact: true })
+  const saved = () => page.evaluate(() => {
+    const { query } = JSON.parse(localStorage.getItem('points-explorer:draft') ?? '{}') as { query: { startDate: string; endDate: string } }
+    return [query.startDate, query.endDate]
+  })
+  const field = page.getByRole('button', { name: /Departure dates/ })
+  await field.click()
+  await expect(day(14)).toBeFocused()
+  await day(20).click()
+  await expect(page.getByText('Now tap the last day.')).toBeVisible()
+  await day(25).click()
+  await expect(day(22)).toHaveAttribute('aria-pressed', 'true')
+  expect(await page.getByRole('dialog').evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0)
+  await page.screenshot({ path: `test-results/dates-${info.project.name}.png` })
+  await page.getByRole('button', { name: 'Done' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(await saved()).toEqual([inDays(20), inDays(25)])
+  await noSidewaysScroll(page)
+
+  await field.click()
+  await day(30).click()
+  await day(28).click() // Earlier than the first tap, so it starts over.
+  await page.keyboard.press('ArrowRight')
+  await expect(day(29)).toBeFocused()
+  await page.getByRole('button', { name: 'Just this day' }).click()
+  expect(await saved()).toEqual([inDays(28), inDays(28)])
+
+  await field.click()
+  await day(40).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(await saved()).toEqual([inDays(28), inDays(28)])
+  await page.screenshot({ path: `test-results/dates-field-${info.project.name}.png` })
+})
+
 test('keeps the search and the results after the app is closed', async ({ page, context }) => {
   await page.getByLabel('To', { exact: true }).fill('HND')
   await page.getByLabel('Travelers').selectOption('4')
