@@ -3,7 +3,7 @@ import { addDays, todayLocal } from '../src/domain/dates'
 import { validateSearch } from '../src/domain/search'
 import type { SearchQuery } from '../src/domain/types'
 import { MAX_IMPORT_CHARS, mergeImports, parseImport } from '../src/import/parse'
-import { buildPrompt, COLUMNS, EXAMPLE_IMPORT, FOLLOW_UP_PROMPT } from '../src/import/prompt'
+import { buildFollowUp, buildPrompt, COLUMNS, EXAMPLE_IMPORT } from '../src/import/prompt'
 
 const TODAY = '2027-01-10'
 const NOW = new Date(2027, 0, 10, 12)
@@ -55,7 +55,7 @@ describe('parseImport', () => {
     expect(r.warnings).toHaveLength(2)
   })
   it.each([
-    ['the prompt itself', buildPrompt(query)], ['the follow-up itself', FOLLOW_UP_PROMPT], ['prose', 'no results today'], ['broken JSON', '{"version": 1,'], ['wrong version', '{"version":2,"source":"x","offers":[]}'],
+    ['the prompt itself', buildPrompt(query)], ['the follow-up itself', buildFollowUp()], ['prose', 'no results today'], ['broken JSON', '{"version": 1,'], ['wrong version', '{"version":2,"source":"x","offers":[]}'],
     ['missing miles', file({ milesPerPassenger: undefined })], ['text miles', file({ milesPerPassenger: '75k' })],
     ['negative miles', file({ milesPerPassenger: -5 })], ['impossible date', file({ departureDate: '2027-02-30' })],
     ['script link', file({ bookingUrl: 'javascript:alert(1)' })], ['http link', file({ bookingUrl: 'http://example.com' })],
@@ -81,6 +81,27 @@ describe('compact rows', () => {
 
   it('reads the same values as the named format', () =>
     expect(ok(example).offers).toEqual(ok(JSON.stringify(EXAMPLE_IMPORT)).offers))
+  describe('rows with named values', () => {
+    const named = (flightNumber: string) => ({
+      ...Object.fromEntries(COLUMNS.map((name, i) => [name, row[i]])), flightNumber, stops: null,
+      connections: ['SLC', 'LAX', 'HKG'], departureAt: '2027-02-10 19:48', arrivalAt: '2027-02-12 23:10',
+    })
+    const text = JSON.stringify({ version: 2, status: 'ok', source: 'Seats.aero', columns: COLUMNS, rows: [named('UA1'), named('UA2'), named('UA3')] })
+    it('reads them, with lists of airports and a space in the times', () => {
+      const r = ok(text)
+      expect(r.warnings).toEqual([])
+      expect(r.offers).toHaveLength(3)
+      expect(r.offers[0]).toMatchObject({ connections: 'SLC, LAX, HKG', stops: 3, departureAt: '2027-02-10T19:48',
+        arrivalAt: '2027-02-12T23:10', taxes: { amountMinor: 5830, currency: 'USD', scope: 'per_person' } })
+    })
+    it('keeps the complete ones when the reply was cut off', () => {
+      for (const end of ['UA3', '"LAX","HKG"],"aircraft"']) {
+        const r = ok(text.slice(0, text.lastIndexOf(end) + end.length))
+        expect(r.offers.map((o) => o.flightNumber)).toEqual(['UA1', 'UA2'])
+        expect(r.warnings[0]).toContain('cut off')
+      }
+    })
+  })
   it('keeps complete rows from a reply that was cut off', () => {
     const full = '```json\n' + reply(row, change('flightNumber', 'EX12'), change('flightNumber', 'EX13'))
     const r = ok(full.slice(0, full.lastIndexOf('EX13')))
@@ -186,6 +207,15 @@ describe('prompt limits', () => {
   it('searches each cabin separately only when any cabin will do', () => {
     expect(buildPrompt(query)).toContain('in this order: first, business, premium economy, economy.')
     expect(buildPrompt({ ...query, cabin: 'business' })).not.toContain('separate search for each cabin')
+  })
+  it('asks for connecting flights unless only nonstop will do, and for Amex programs first', () => {
+    expect(buildPrompt(query)).toContain('max_stops: 3')
+    expect(buildPrompt({ ...query, nonstop: true })).toContain('max_stops: 0.')
+    expect(buildPrompt(query)).toContain('search once with ["amexus"], then again without it')
+  })
+  it('names a direction that has not come back in the follow-up', () => {
+    expect(buildFollowUp([{ origin: 'HND', destination: 'ORD' }])).toContain('any flights from HND to ORD. Search that direction now')
+    expect(buildFollowUp()).not.toContain('Search that direction')
   })
   it('asks for more than the first page', () => {
     for (const cabin of ['any', 'business'] as const) expect(buildPrompt({ ...query, cabin })).toContain('as many results as possible')

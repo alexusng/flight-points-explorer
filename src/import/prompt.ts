@@ -3,6 +3,7 @@ import { HORIZON_DAYS } from '../domain/search'
 import { searchWindow } from '../domain/tripDates'
 import { CABIN_LABELS, CABINS, type SearchQuery } from '../domain/types'
 import { PARTNERS } from '../points/partners'
+import type { Route } from '../roundTrip'
 import type { ImportFile } from './parse'
 
 export const EXAMPLE_IMPORT: ImportFile = {
@@ -69,6 +70,16 @@ const EACH_CABIN = `Run a separate search for each cabin, in this order: ${CABIN
 
 const BOTH_WAYS = 'Search each direction separately, as one-way flights, and put both in the same list. Do not stop after the first direction, and do not pair or add up flights: my app does that.\n\n'
 
+const FILL_FAIRLY = 'If they will not all fit in one reply, include some from every loyalty program before adding more from any one program.'
+
+/** Names from the connector's own tool list. It returns only direct flights, 25 at a time, unless told otherwise. */
+const settings = (query: SearchQuery) => `Use get_flights with these settings:
+- max_stops: ${query.nonstop ? 0 : '3, because it returns only direct flights if this is left out'}.
+- max_results: 50. Then repeat with offset set to next_offset until has_more is false.
+- transfer_partners: search once with ["amexus"], then again without it. The first search finds programs I can reach with Amex points, which one airline can otherwise crowd out.
+
+`
+
 /** Instructions for an AI assistant that already has an award-search connector. */
 export function buildPrompt(query: SearchQuery, today = todayLocal()): string {
   const cabin = query.cabin === 'any' ? 'any cabin' : CABIN_LABELS[query.cabin].toLowerCase()
@@ -79,14 +90,14 @@ export function buildPrompt(query: SearchQuery, today = todayLocal()): string {
   const back = query.endDate && `, and back from ${query.destination} to ${query.origin}, departing ${days(query.endDate)}`
   return `${PROMPT_OPENING} from ${query.origin} to ${query.destination}, departing ${days(query.startDate)}${back}, ${cabin}, for ${query.passengers} traveler(s).${limits(query)}
 
-${back && BOTH_WAYS}${query.cabin === 'any' ? EACH_CABIN : ''}I want as many results as possible, not only the cheapest. Ask the connector for the most results it allows per search, and go through every page it offers. A full page usually means there are more, so keep going until a page comes back empty or short. Search smaller date ranges if it cuts the list short. Copy every one in the order it comes. Do not sort, filter, summarize or remove repeats: my app does that.
+${back && BOTH_WAYS}${query.cabin === 'any' ? EACH_CABIN : ''}${settings(query)}I want as many results as possible, from as many airlines and loyalty programs as possible, not only the cheapest. Search smaller date ranges if the connector cuts the list short. ${FILL_FAIRLY} Do not sort, filter, summarize or remove repeats: my app does that.
 
 Reply with one JSON code block in exactly this format and nothing else. The row below is only an example:
 
 ${EXAMPLE}
 
 Rules:
-- One row per result, one line per row, values in the same order as "columns".
+- One row per result, one line per row. Each row is a list of values in the same order as "columns", not an object with names.
 - Only include results the connector returned.
 - Set "status" to "no_connector" if you cannot use the Seats.aero connector in this chat, "failed" if it gave an error, or "ok" if the search worked. Use an empty "rows" list for the first two. An empty list with "ok" means the search ran and found nothing.
 - Use null for anything the connector did not provide. Never guess or calculate missing values.
@@ -101,4 +112,8 @@ Rules:
 }
 
 /** For the same chat, which already has the search and the format. */
-export const FOLLOW_UP_PROMPT = `${FOLLOW_UP_OPENING}. Send the results you have not sent me yet, including any directions, cabins, pages or dates you have not checked, in the same JSON format and with the same rules. ${WHEN_FULL} If there is nothing left, return an empty "rows" list.`
+export function buildFollowUp(missing: Route[] = []): string {
+  const first = missing.map(({ origin, destination }) =>
+    ` You have not sent me any flights from ${origin} to ${destination}. Search that direction now, before anything else, as one-way flights on the dates I gave for it.`).join('')
+  return `${FOLLOW_UP_OPENING}.${first} Send the results you have not sent me yet, including any directions, cabins, pages or dates you have not checked, in the same JSON format and with the same rules. Each row is a list of values in the same order as "columns", not an object with names. ${FILL_FAIRLY} ${WHEN_FULL} If there is nothing left, return an empty "rows" list.`
+}

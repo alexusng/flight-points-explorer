@@ -12,11 +12,13 @@ export const MAX_OFFERS = 1000
 
 const airport = z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'must be a three-letter airport code')
 const text = z.string().trim().min(1).max(120)
+/** Connecting trips have several of these, which assistants write as text or as a list. */
+const textOrList = z.union([text, z.array(text).transform((items) => items.join(', ') || null)])
 const localTime = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, 'must be local time as YYYY-MM-DDTHH:mm')
+  .regex(/^\d{4}-\d{2}-\d{2}[T ]([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, 'must be local time as YYYY-MM-DDTHH:mm')
   .refine((v) => isIsoDate(v.slice(0, 10)), 'must be a real date')
-  .transform((v) => v.slice(0, 16))
+  .transform((v) => v.slice(0, 16).replace(' ', 'T'))
 const currency = z.string().toUpperCase().regex(/^[A-Z]{3}$/, 'must be a three-letter currency code')
 const httpsUrl = z.url({ protocol: /^https$/, error: 'must be an https:// link' }).max(2000)
 
@@ -41,14 +43,14 @@ const offerSchema = z.object({
   milesPerPassenger: z.number().int().positive().max(10_000_000).nullable(),
   observedAt: z.iso.datetime({ offset: true, error: 'must be an ISO timestamp with a time zone' }).nullable(),
   seats: z.number().int().nonnegative().max(500).nullish(),
-  operatingCarrier: text.nullish(),
-  flightNumber: text.nullish(),
+  operatingCarrier: textOrList.nullish(),
+  flightNumber: textOrList.nullish(),
   departureAt: localTime.nullish(),
   arrivalAt: localTime.nullish(),
   durationMinutes: z.number().int().positive().max(10_000).nullish(),
   stops: z.number().int().nonnegative().max(10).nullish(),
-  connections: text.nullish(),
-  aircraft: text.nullish(),
+  connections: textOrList.nullish(),
+  aircraft: textOrList.nullish(),
   taxes: z
     .object({
       amount: z.number().nonnegative().max(1_000_000),
@@ -74,9 +76,11 @@ function readNamed(value: unknown): Offer | string[] {
 }
 
 function readRow(row: unknown, columns: readonly string[]): Offer | string[] {
-  if (!Array.isArray(row)) return ['is not a list of values']
-  if (row.length !== columns.length) return [`has ${row.length} values, expected ${columns.length}`]
-  const { taxAmount, taxCurrency, taxScope, ...offer } = Object.fromEntries(columns.map((name, i) => [name, row[i] as unknown]))
+  if (typeof row !== 'object' || row === null) return ['is not a list of values']
+  if (Array.isArray(row) && row.length !== columns.length) return [`has ${row.length} values, expected ${columns.length}`]
+  // Assistants sometimes name every value instead of listing them in column order.
+  const named = Array.isArray(row) ? Object.fromEntries(columns.map((name, i) => [name, row[i] as unknown])) : row as Record<string, unknown>
+  const { taxAmount, taxCurrency, taxScope, ...offer } = named
   const taxes = taxAmount == null || taxCurrency == null
     ? null
     : { amount: taxAmount, currency: taxCurrency, scope: taxScope ?? 'unknown' }
@@ -108,13 +112,18 @@ function parseJson(json: string): { value: unknown; cutOff: boolean } | null {
   try {
     return { value: JSON.parse(json), cutOff: false }
   } catch {
-    const lastRow = json.lastIndexOf('],')
-    if (!json.includes('"rows"') || lastRow < json.indexOf('"rows"')) return null
-    try {
-      return { value: JSON.parse(`${json.slice(0, lastRow + 1)}]}`), cutOff: true }
-    } catch {
-      return null
+    const rows = json.indexOf('"rows"')
+    if (rows < 0) return null
+    // extractJson ends at the last brace, so the last complete named row has no comma after it.
+    for (const lastRow of [json.lastIndexOf('],'), `${json},`.lastIndexOf('},')]) {
+      if (lastRow < rows) continue
+      try {
+        return { value: JSON.parse(`${json.slice(0, lastRow + 1)}]}`), cutOff: true }
+      } catch {
+        // Not where a row ends in this reply.
+      }
     }
+    return null
   }
 }
 

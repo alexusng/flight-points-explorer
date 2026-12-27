@@ -5,10 +5,10 @@ import type { ImportResult, SearchQuery } from '../domain/types'
 import { loadDraft, newDraft, saveDraft, type Draft } from '../draft'
 import { EMPTY_LIBRARY, loadLibrary, refreshTrips, saveLibrary, type UpdateLibrary } from '../library'
 import { mergeImports, parseImport } from '../import/parse'
-import { buildPrompt, FOLLOW_UP_PROMPT } from '../import/prompt'
+import { buildFollowUp, buildPrompt } from '../import/prompt'
 import { clearStoredData, DEFAULT_PREFS, IMPORT_KEY, LIBRARY_KEY, loadPrefs, savePrefs, type Preferences } from '../preferences'
 import { filtersFor, NO_FILTERS, type Filters } from '../results'
-import { routeFor, type Route } from '../roundTrip'
+import { missingDirections, routeFor, type Route } from '../roundTrip'
 import { AskButtons } from './AskButtons'
 import { ConnectorSetup } from './ConnectorSetup'
 import { FlightPath, Plane, TabIcon } from './icons'
@@ -146,6 +146,13 @@ export function App() {
     return buildPrompt(outcome.query)
   }
 
+  const getFollowUp = () => {
+    const route = saved?.session.route
+    if (!route) return buildFollowUp()
+    return buildFollowUp(missingDirections(saved.result.offers, route)
+      .map((d) => (d === 'out' ? route : { origin: route.destination, destination: route.origin })))
+  }
+
   const store = (result: ImportResult, session: Session) => {
     setSaved({ result, session })
     saveSession(session)
@@ -261,7 +268,7 @@ export function App() {
                     <p className="mt-3 mb-3">
                       Send this follow-up in the <strong>same chat</strong>, then paste the new reply here. Repeats are skipped.
                     </p>
-                    <AskButtons getPrompt={() => FOLLOW_UP_PROMPT} openAssistant={false} />
+                    <AskButtons getPrompt={getFollowUp} openAssistant={false} />
                     <div className="mt-4">
                       <ImportPanel ready={false} followUp onImport={(result, text) => showImport(result, text, true, saved.session.filters, saved.session.route)} />
                     </div>

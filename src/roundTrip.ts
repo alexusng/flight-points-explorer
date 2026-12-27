@@ -11,6 +11,12 @@ export const routeFor = ({ origin, destination, endDate }: SearchQuery): Route |
 export const isReturn = (offer: AwardOffer, route: Route) =>
   offer.destination === route.origin || offer.origin === route.destination
 
+/** The directions of a round trip that have no flights at all. */
+export function missingDirections(offers: AwardOffer[], route: Route | null): ('out' | 'back')[] {
+  if (!route) return []
+  return (['out', 'back'] as const).filter((d) => !offers.some((offer) => isReturn(offer, route) === (d === 'back')))
+}
+
 export type TripTotal = {
   amexPoints: number
   /** Amex points more than the balance. Null when no balance is set. */

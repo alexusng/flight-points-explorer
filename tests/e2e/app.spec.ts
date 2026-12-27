@@ -169,6 +169,14 @@ test('says when only one direction came back', async ({ page }) => {
   await importText(page, file(offer()))
   await expect(page.getByText('No return flights came back.')).toBeVisible()
   await expect(page.getByRole('region', { name: /round trip/i })).toHaveCount(0)
+  await page.getByText('Get more results', { exact: true }).click()
+  await page.getByRole('button', { name: 'Copy follow-up' }).click()
+  await expect(page.getByLabel('Search prompt')).toHaveValue(/any flights from HND to ORD\. Search that direction now/)
+  await importText(page, file(offer({ origin: 'HND', destination: 'ORD', departureDate: inDays(25), departureAt: `${inDays(25)}T17:00`, flightNumber: 'EX3' })))
+  await expect(page.getByRole('region', { name: /round trip/i })).toBeVisible()
+  await page.getByText('Get more results', { exact: true }).click()
+  await page.getByRole('button', { name: 'Copy follow-up' }).click()
+  await expect(page.getByLabel('Search prompt')).not.toHaveValue(/Search that direction now/)
 })
 
 test.describe('on an iPhone', () => {

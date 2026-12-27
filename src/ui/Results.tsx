@@ -4,7 +4,7 @@ import { MAX_PASSENGERS } from '../domain/search'
 import { CABIN_LABELS, CABINS, type ImportResult } from '../domain/types'
 import type { Library, UpdateLibrary } from '../library'
 import type { Preferences } from '../preferences'
-import { bestPair, isReturn, type Route } from '../roundTrip'
+import { bestPair, isReturn, missingDirections, type Route } from '../roundTrip'
 import { applyFilters, carriers, evaluate, NO_FILTERS, pricesByDay, sortFlights, type Filters, type SortKey } from '../results'
 import { DayPrices } from './DayPrices'
 import { FlightCard } from './FlightCard'
@@ -71,7 +71,7 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
   // A filter can remove every flight on the chosen day. Show the other days instead of an empty list.
   const day = dayPrices.some(({ date, flights }) => flights > 0 && date === days[direction]) ? days[direction] : null
   const listed = day ? inDirection.filter((g) => g[0]!.offer.departureDate === day) : inDirection
-  const missing = route && (['out', 'back'] as const).filter((d) => !offers.some((offer) => isReturn(offer, route) === (d === 'back')))
+  const missing = missingDirections(offers, route)
   const { open, dialog } = useFlightDialog({ groups, offers, passengers, prefs, library, storageFull, onLibrary })
   const currencies = new Set(offers.flatMap((o) => o.taxes?.currency ?? []))
   const cabins = new Set(offers.map((o) => o.cabin))
@@ -136,12 +136,12 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
         </p>
       )}
 
-      {missing?.map((d) => (
+      {missing.map((d) => (
         <p key={d} className="note mt-3">
           No {d === 'out' ? 'outbound' : 'return'} flights came back. Use Get more results below to ask for them.
         </p>
       ))}
-      {route && !missing?.length && (
+      {route && !missing.length && (
         <RoundTripPanel pair={pair} byOverall={sort === 'overall'} passengers={passengers} onOpen={open}
           picked={{ out: picks.out !== null, back: picks.back !== null }} onReset={(d) => setPicks({ ...picks, [d]: null })} />
       )}
@@ -217,7 +217,7 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
               <FlightCard key={group[0]!.offer.id} group={group} passengers={passengers} onOpen={open}
                 fare={library.fares[saveKey(group[0]!.offer)]} minCents={prefs.minCents}
                 best={i === 0 && !day && listed.length > 1 && sort === 'amex' && !descending && group[0]!.cost !== null && group[0]!.bookable}
-                action={route && !missing?.length && (
+                action={route && !missing.length && (
                   <Check label={direction === 'out' ? 'Use for my outbound' : 'Use for my return'} checked={picks[direction] === saveKey(group[0]!.offer)}
                     onChange={(on) => setPicks({ ...picks, [direction]: on ? saveKey(group[0]!.offer) : null })} />
                 )} />
