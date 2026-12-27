@@ -3,6 +3,7 @@ import { isIsoDate, todayLocal } from './domain/dates'
 
 export const PREFS_KEY = 'points-explorer:prefs'
 export const IMPORT_KEY = 'points-explorer:import'
+export const DRAFT_KEY = 'points-explorer:draft'
 
 const count = z.number().int().nonnegative().max(1_000_000_000)
 
@@ -46,7 +47,8 @@ export function savePrefs(prefs: Preferences): void {
 
 export function clearStoredData(): void {
   localStorage.removeItem(PREFS_KEY)
-  sessionStorage.removeItem(IMPORT_KEY)
+  localStorage.removeItem(IMPORT_KEY)
+  localStorage.removeItem(DRAFT_KEY)
 }
 
 export function activeBonusBps(bonus: Bonus | undefined, today = todayLocal()): number {

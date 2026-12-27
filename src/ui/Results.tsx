@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { MAX_PASSENGERS } from '../domain/search'
 import { CABIN_LABELS, CABINS, type ImportResult } from '../domain/types'
 import type { Preferences } from '../preferences'
-import { applyFilters, evaluate, groupByFlight, NO_FILTERS, sortResults, type Filters, type SortKey } from '../results'
+import { applyFilters, carriers, evaluate, groupByFlight, NO_FILTERS, sortResults, type Filters, type SortKey } from '../results'
 import { FlightCard } from './FlightCard'
 import { FlightDetails } from './FlightDetails'
 import { Check, Picker } from './Picker'
@@ -18,16 +18,17 @@ function Source({ name }: { name: string }) {
 
 const unique = (values: (string | null)[]) => [...new Set(values.filter((v) => v !== null))].sort()
 
-export function Results({ result, passengers, prefs, onPassengers, more }: {
+export function Results({ result, passengers, prefs, filters, onFilters, onPassengers, more }: {
   result: ImportResult
   passengers: number
   prefs: Preferences
+  filters: Filters
+  onFilters: (filters: Filters) => void
   onPassengers: (passengers: number) => void
   /** Controls for fetching the rest of a search. */
   more: ReactNode
 }) {
   const [sort, setSort] = useState<SortKey>('amex')
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS)
   const [limit, setLimit] = useState(PAGE_SIZE)
   const [openId, setOpenId] = useState<string | null>(null)
   const { offers, warnings } = result
@@ -42,13 +43,14 @@ export function Results({ result, passengers, prefs, onPassengers, more }: {
   }
 
   const all = offers.map((offer) => evaluate(offer, passengers, prefs))
-  const groups = groupByFlight(sortResults(applyFilters(all, filters), sort))
+  const shown = applyFilters(all, filters)
+  const groups = groupByFlight(sortResults(shown, sort))
   const opened = groups.find((group) => group.some((item) => item.offer.id === openId))
   const currencies = new Set(offers.flatMap((o) => o.taxes?.currency ?? []))
   const cabins = new Set(offers.map((o) => o.cabin))
   const active = Object.entries(filters).filter(([key, value]) => Array.isArray(value) ? value.length > 0 : value !== NO_FILTERS[key as keyof Filters]).length
   const update = (change: Partial<Filters>) => {
-    setFilters({ ...filters, ...change })
+    onFilters({ ...filters, ...change })
     setLimit(PAGE_SIZE)
   }
 
@@ -62,7 +64,7 @@ export function Results({ result, passengers, prefs, onPassengers, more }: {
             </h2>
           </div>
           <p className="text-sm text-muted">
-            {offers.length} {offers.length === 1 ? 'price' : 'prices'} · Award data: {unique(offers.map((o) => o.sourceName)).map((s, i) => <span key={s}>{i > 0 && ', '}<Source name={s} /></span>)}
+            {shown.length < offers.length && `${shown.length} of `}{offers.length} {offers.length === 1 ? 'price' : 'prices'} · Award data: {unique(offers.map((o) => o.sourceName)).map((s, i) => <span key={s}>{i > 0 && ', '}<Source name={s} /></span>)}
           </p>
         </div>
         <label className="shrink-0 text-sm font-medium sm:flex sm:items-center sm:gap-2">
@@ -86,7 +88,7 @@ export function Results({ result, passengers, prefs, onPassengers, more }: {
       <details className="mt-2">
         <summary className="py-2 text-sm font-medium text-accent">Filters{active > 0 && ` (${active} on)`}</summary>
         <div className="grid gap-3 pt-1 sm:grid-cols-3">
-          <Picker label="Airlines" any="Any airline" options={unique(offers.map((o) => o.operatingCarrier))}
+          <Picker label="Airlines" any="Any airline" options={unique(offers.flatMap(carriers))}
             chosen={filters.airlines} onChange={(airlines) => update({ airlines })} />
           <Picker label="Book with" any="Any program" options={unique(offers.map((o) => o.programName))}
             chosen={filters.programs} onChange={(programs) => update({ programs })} />
@@ -94,14 +96,14 @@ export function Results({ result, passengers, prefs, onPassengers, more }: {
             <span className="label">Cabin</span>
             <select className="field" value={filters.cabin} onChange={(e) => update({ cabin: e.target.value as Filters['cabin'] })}>
               <option value="all">Any cabin</option>
-              {CABINS.filter((c) => cabins.has(c)).map((c) => <option key={c} value={c}>{CABIN_LABELS[c]}</option>)}
+              {CABINS.filter((c) => cabins.has(c) || c === filters.cabin).map((c) => <option key={c} value={c}>{CABIN_LABELS[c]}</option>)}
             </select>
           </label>
         </div>
         <div className="flex flex-wrap gap-x-6 pt-1">
           <Check label="Nonstop only" checked={filters.nonstopOnly} onChange={(nonstopOnly) => update({ nonstopOnly })} />
           <Check label="Amex partners only" checked={filters.transferableOnly} onChange={(transferableOnly) => update({ transferableOnly })} />
-          {prefs.amexBalance !== null && (
+          {(prefs.amexBalance !== null || filters.affordableOnly) && (
             <Check label="Within my balance" checked={filters.affordableOnly} onChange={(affordableOnly) => update({ affordableOnly })} />
           )}
         </div>
@@ -119,7 +121,7 @@ export function Results({ result, passengers, prefs, onPassengers, more }: {
       <ol className="mt-2 space-y-4">
         {groups.slice(0, limit).map((group, i) => (
           <FlightCard key={group[0]!.offer.id} group={group} passengers={passengers} onOpen={setOpenId}
-            best={i === 0 && groups.length > 1 && sort === 'amex' && group[0]!.cost !== null} />
+            best={i === 0 && groups.length > 1 && sort === 'amex' && group[0]!.cost !== null && group[0]!.bookable} />
         ))}
       </ol>
       {groups.length > limit && (

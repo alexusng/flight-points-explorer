@@ -1,8 +1,11 @@
 import { z } from 'zod'
+import { airlineNames } from '../domain/airlines'
 import { isIsoDate, todayLocal } from '../domain/dates'
+import { flightKey } from '../domain/flight'
 import { toMinor } from '../domain/money'
 import { COLUMNS, FOLLOW_UP_OPENING, PROMPT_OPENING } from './prompt'
-import { CABINS, type AwardOffer, type ImportResult } from '../domain/types'
+import { findPartner } from '../points/partners'
+import { CABINS, type AwardOffer, type Cabin, type ImportResult } from '../domain/types'
 
 export const MAX_IMPORT_CHARS = 1_000_000
 export const MAX_OFFERS = 1000
@@ -11,17 +14,30 @@ const airport = z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'must be a t
 const text = z.string().trim().min(1).max(120)
 const localTime = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/, 'must be local time as YYYY-MM-DDTHH:mm')
+  .regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, 'must be local time as YYYY-MM-DDTHH:mm')
   .refine((v) => isIsoDate(v.slice(0, 10)), 'must be a real date')
+  .transform((v) => v.slice(0, 16))
 const currency = z.string().toUpperCase().regex(/^[A-Z]{3}$/, 'must be a three-letter currency code')
 const httpsUrl = z.url({ protocol: /^https$/, error: 'must be an https:// link' }).max(2000)
+
+const CABIN_NAMES: Record<string, Cabin> = {
+  y: 'economy', coach: 'economy', w: 'premium_economy', premium: 'premium_economy', premiumeconomy: 'premium_economy',
+  j: 'business', c: 'business', f: 'first',
+}
+const cabin = z
+  .string()
+  .transform((v) => {
+    const name = v.toLowerCase().replace(/[^a-z]/g, '').replace(/(class|cabin)$/, '')
+    return CABIN_NAMES[name] ?? name
+  })
+  .pipe(z.enum(CABINS))
 
 const offerSchema = z.object({
   programName: text,
   origin: airport,
   destination: airport,
   departureDate: z.string().refine(isIsoDate, 'must be a real date as YYYY-MM-DD'),
-  cabin: z.enum(CABINS),
+  cabin,
   milesPerPassenger: z.number().int().positive().max(10_000_000).nullable(),
   observedAt: z.iso.datetime({ offset: true, error: 'must be an ISO timestamp with a time zone' }).nullable(),
   seats: z.number().int().nonnegative().max(500).nullish(),
@@ -43,36 +59,32 @@ const offerSchema = z.object({
   bookingUrl: httpsUrl.nullish(),
 })
 
-export const importSchema = z.object({
-  version: z.literal(1),
-  source: text,
-  offers: z.array(offerSchema).max(MAX_OFFERS, `at most ${MAX_OFFERS} offers per import`),
-})
+type Offer = z.output<typeof offerSchema>
+export type ImportFile = { version: 1; source: string; offers: z.input<typeof offerSchema>[] }
 
-const cell = z.union([z.string(), z.number(), z.null()])
-const compactSchema = z
-  .object({ version: z.literal(2), source: text, columns: z.array(z.enum(COLUMNS)), rows: z.array(z.array(cell)) })
-  .superRefine(({ columns, rows }, ctx) => {
-    rows.forEach((row, i) => {
-      if (row.length !== columns.length) {
-        ctx.addIssue({ code: 'custom', path: ['rows', i], message: `has ${row.length} values, expected ${columns.length}` })
-      }
-    })
-  })
-  .transform(({ source, columns, rows }): unknown => ({
-    version: 1,
-    source,
-    offers: rows.map((row) => {
-      const { taxAmount, taxCurrency, taxScope, ...offer } = Object.fromEntries(columns.map((name, i) => [name, row[i]]))
-      const taxes = taxAmount == null || taxCurrency == null
-        ? null
-        : { amount: taxAmount, currency: taxCurrency, scope: taxScope ?? 'unknown' }
-      return { ...offer, taxes }
-    }),
-  }))
-  .pipe(importSchema)
+// Results are checked one at a time later, so a bad one does not cost the user the rest.
+const items = z.array(z.unknown()).max(MAX_OFFERS, `at most ${MAX_OFFERS} offers per import`)
+const namedSchema = z.object({ version: z.literal(1), source: text, offers: items })
+const compactSchema = z.object({ version: z.literal(2), source: text, columns: z.array(z.enum(COLUMNS)), rows: items })
 
-export type ImportFile = z.input<typeof importSchema>
+function readNamed(value: unknown): Offer | string[] {
+  const parsed = offerSchema.safeParse(value)
+  return parsed.success ? parsed.data : parsed.error.issues.map((i) => `${i.path.join('.') || 'result'}: ${i.message}`)
+}
+
+function readRow(row: unknown, columns: readonly string[]): Offer | string[] {
+  if (!Array.isArray(row)) return ['is not a list of values']
+  if (row.length !== columns.length) return [`has ${row.length} values, expected ${columns.length}`]
+  const { taxAmount, taxCurrency, taxScope, ...offer } = Object.fromEntries(columns.map((name, i) => [name, row[i] as unknown]))
+  const taxes = taxAmount == null || taxCurrency == null
+    ? null
+    : { amount: taxAmount, currency: taxCurrency, scope: taxScope ?? 'unknown' }
+  return readNamed({ ...offer, taxes })
+}
+
+const summarize = (errors: string[]) =>
+  errors.length > 5 ? [...errors.slice(0, 5), `…and ${errors.length - 5} more`] : errors
+
 export type ImportOutcome = { ok: true; result: ImportResult } | { ok: false; errors: string[] }
 
 /** Chat assistants usually wrap JSON in prose or a code fence. */
@@ -110,20 +122,27 @@ export function parseImport(input: string, now = new Date()): ImportOutcome {
     return { ok: false, errors: ['No valid JSON found. Paste the whole reply, including the { } block.'] }
   }
   const compact = typeof raw.value === 'object' && raw.value !== null && 'rows' in raw.value
-  const parsed = compact ? compactSchema.safeParse(raw.value) : importSchema.safeParse(raw.value)
+  const parsed = compact ? compactSchema.safeParse(raw.value) : namedSchema.safeParse(raw.value)
   if (!parsed.success) {
-    const issues = parsed.error.issues
-    const errors = issues.slice(0, 5).map((i) => `${i.path.join('.') || 'file'}: ${i.message}`)
-    if (issues.length > 5) errors.push(`…and ${issues.length - 5} more`)
-    return { ok: false, errors }
+    return { ok: false, errors: summarize(parsed.error.issues.map((i) => `${i.path.join('.') || 'file'}: ${i.message}`)) }
   }
 
-  const { source, offers } = parsed.data
+  const { data } = parsed
+  const { source } = data
+  const read = 'rows' in data ? data.rows.map((row) => readRow(row, data.columns)) : data.offers.map(readNamed)
+  const offers = read.filter((r): r is Offer => !Array.isArray(r))
+  const problems = read.flatMap((r, i) => (Array.isArray(r) ? r.map((message) => `Result ${i + 1}, ${message}`) : []))
+  if (problems.length && !offers.length) return { ok: false, errors: summarize(problems) }
+
   const unique = [...new Map(offers.map((offer) => [JSON.stringify(offer), offer])).values()]
   const today = todayLocal(now)
   const importedAt = now.toISOString()
   const warnings: string[] = []
   if (raw.cutOff) warnings.push(`The reply was cut off, so only its first ${offers.length} result(s) were read. Use Get more results for the rest.`)
+  if (problems.length) {
+    const skipped = read.length - offers.length
+    warnings.push(`Skipped ${skipped} of ${read.length} results that could not be read. First problem: ${problems[0]}.`)
+  }
   if (unique.length < offers.length) warnings.push(`Skipped ${offers.length - unique.length} duplicate result(s).`)
   const past = unique.filter((o) => o.departureDate < today).length
   if (past) warnings.push(`${past} result(s) depart in the past.`)
@@ -136,16 +155,16 @@ export function parseImport(input: string, now = new Date()): ImportOutcome {
       offers: unique.map((o, index): AwardOffer => ({
         id: `import-${index}`,
         sourceName: source,
-        programName: o.programName,
+        programName: findPartner(o.programName)?.name ?? o.programName,
         origin: o.origin,
         destination: o.destination,
         departureDate: o.departureDate,
-        operatingCarrier: o.operatingCarrier ?? null,
+        operatingCarrier: (o.operatingCarrier && airlineNames(o.operatingCarrier).join(', ')) || null,
         flightNumber: o.flightNumber ?? null,
         departureAt: o.departureAt ?? null,
         arrivalAt: o.arrivalAt ?? null,
         durationMinutes: o.durationMinutes ?? null,
-        stops: o.stops ?? null,
+        stops: o.stops ?? (o.connections ? o.connections.split(',').length : null),
         connections: o.connections ?? null,
         aircraft: o.aircraft ?? null,
         cabin: o.cabin,
@@ -162,10 +181,28 @@ export function parseImport(input: string, now = new Date()): ImportOutcome {
   }
 }
 
-/** Combines imports. When two hold the same result, the later one wins. */
+/** One flight, cabin and program. Null when the flight itself cannot be identified. */
+function priceKey(offer: AwardOffer): string | null {
+  const flight = flightKey(offer)
+  return flight && `${flight}|${offer.programName.toLowerCase()}`
+}
+
+/**
+ * Combines imports. A later import replaces earlier prices for the same flight and program,
+ * unless both come from the same check, where two prices can both be real.
+ */
 export function mergeImports(results: ImportResult[]): ImportResult {
-  const offers = new Map<string, AwardOffer>()
+  let offers = new Map<string, AwardOffer>()
   results.forEach((result, batch) => {
+    const incoming = new Map<string, (string | null)[]>()
+    for (const offer of result.offers) {
+      const key = priceKey(offer)
+      if (key) incoming.set(key, [...(incoming.get(key) ?? []), offer.observedAt])
+    }
+    offers = new Map([...offers].filter(([, old]) => {
+      const checks = incoming.get(priceKey(old) ?? '')
+      return !checks || (old.observedAt !== null && checks.includes(old.observedAt))
+    }))
     for (const offer of result.offers) {
       const identity = JSON.stringify({ ...offer, id: null, importedAt: null, observedAt: null, bookingUrl: null })
       offers.set(identity, { ...offer, id: `${batch}-${offer.id}` })

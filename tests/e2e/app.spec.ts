@@ -69,10 +69,56 @@ test('imports results, groups one flight and ranks unknown prices last', async (
   await expect(page.locator('ol ul button')).toHaveCount(3)
 })
 
+test('keeps the search and the results after the app is closed', async ({ page, context }) => {
+  await page.getByLabel('To', { exact: true }).fill('HND')
+  await page.getByLabel('Travelers').selectOption('4')
+  await page.reload()
+  await expect(page.getByLabel('To', { exact: true })).toHaveValue('HND')
+  await expect(page.getByLabel('Travelers')).toHaveValue('4')
+  await importText(page, file(offer({ seats: 4 })))
+  await page.getByRole('button', { name: 'New search' }).click()
+  await page.getByLabel('To', { exact: true }).fill('CDG')
+  await page.getByLabel('Add to my current results (1)').check()
+  const reopened = await context.newPage()
+  await reopened.goto(page.url())
+  await expect(reopened.getByLabel('To', { exact: true })).toHaveValue('CDG')
+  await expect(reopened.getByLabel('Add to my current results (1)')).toBeChecked()
+  await reopened.getByRole('button', { name: 'Results' }).click()
+  await expect(reopened.locator('#results-title')).toHaveText('1 flight for 4 travelers')
+})
+
+test('gives the top spot and the badge to a flight with enough seats', async ({ page }) => {
+  await importText(page, file(
+    offer({ seats: 1, milesPerPassenger: 50000 }), offer({ flightNumber: 'EX2', seats: 4 }), offer({ flightNumber: 'EX3', milesPerPassenger: 'lots' })))
+  await expect(page.getByText('Skipped 1 of 3 results')).toBeVisible()
+  await page.getByLabel('Travelers').selectOption('4')
+  await expect(page.locator('ol > li').filter({ hasText: 'Fewest points' })).toContainText('EX2')
+  await expect(page.locator('main section > ol > li').first()).toContainText('EX2')
+})
+
+test('applies the search limits itself, and keeps filters after a reload', async ({ page }) => {
+  await page.getByText('More options').click()
+  await page.getByRole('combobox', { name: 'Airlines' }).selectOption('ANA')
+  await page.getByLabel('Nonstop only').check()
+  await importText(page, file(
+    offer({ operatingCarrier: 'NH', stops: 0 }), offer({ operatingCarrier: 'United', flightNumber: 'UA1', stops: 0 }), offer({ operatingCarrier: 'ANA', flightNumber: 'NH2', stops: 1 })))
+  await expect(page.locator('#results-title')).toHaveText('1 flight for 1 traveler')
+  await expect(page.getByText('1 of 3 prices')).toBeVisible()
+  await page.getByText('Filters (2 on)').click()
+  await page.getByLabel('Nonstop only').uncheck()
+  await expect(page.locator('#results-title')).toHaveText('2 flights for 1 traveler')
+  await page.reload()
+  await expect(page.locator('#results-title')).toHaveText('2 flights for 1 traveler')
+  await page.getByRole('button', { name: 'New search' }).click()
+  await page.getByLabel('Add to my current results (3)').check()
+  await importText(page, file(offer({ operatingCarrier: 'United', flightNumber: 'UA3', stops: 0 })))
+  await expect(page.locator('#results-title')).toHaveText('4 flights for 1 traveler')
+})
+
 test('a bad import explains itself', async ({ page }) => {
   await importText(page, file(offer({ milesPerPassenger: 'lots', bookingUrl: 'javascript:alert(1)' })))
-  await expect(page.getByRole('alert')).toContainText('offers.0.milesPerPassenger')
-  await expect(page.getByRole('alert')).toContainText('offers.0.bookingUrl')
+  await expect(page.getByRole('alert')).toContainText('Result 1, milesPerPassenger')
+  await expect(page.getByRole('alert')).toContainText('Result 1, bookingUrl')
   await expect(page.locator('#results-title')).toHaveCount(0)
 })
 

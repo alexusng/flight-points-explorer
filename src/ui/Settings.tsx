@@ -125,7 +125,7 @@ export function Settings({ prefs, onChange, onClear }: {
 
       <section className="panel">
         <h2 className="text-lg font-semibold">Clear stored data</h2>
-        <p className="mt-1 text-sm text-muted">Removes your points, miles, bonuses, theme and imported results from this device.</p>
+        <p className="mt-1 text-sm text-muted">Removes your points, miles, bonuses, theme, last search and imported results from this device.</p>
         <button type="button" className="btn mt-3 text-bad" onClick={() => confirm('Clear everything saved on this device?') && onClear()}>
           Clear everything
         </button>

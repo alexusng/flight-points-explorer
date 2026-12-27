@@ -1,11 +1,12 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { addDays, todayLocal } from '../domain/dates'
 import { validateSearch, type FieldErrors } from '../domain/search'
 import type { ImportResult, SearchQuery } from '../domain/types'
+import { loadDraft, newDraft, saveDraft, type Draft } from '../draft'
 import { mergeImports, parseImport } from '../import/parse'
 import { buildPrompt, FOLLOW_UP_PROMPT } from '../import/prompt'
 import { clearStoredData, DEFAULT_PREFS, IMPORT_KEY, loadPrefs, savePrefs, type Preferences } from '../preferences'
+import { filtersFor, NO_FILTERS, type Filters } from '../results'
 import { AskButtons } from './AskButtons'
 import { ImportPanel } from './ImportPanel'
 import { Results } from './Results'
@@ -13,22 +14,17 @@ import { Check } from './Picker'
 import { SearchForm } from './SearchForm'
 import { Settings } from './Settings'
 
-type Session = { imports: { text: string; at: string }[]; passengers: number }
-
-function initialQuery(): SearchQuery {
-  const today = todayLocal()
-  return {
-    origin: 'ORD', destination: '', startDate: addDays(today, 14), endDate: addDays(today, 28), cabin: 'any', passengers: 1,
-    airlines: [], programs: [], amexOnly: false, nonstop: false,
-  }
-}
+type Session = { imports: { text: string; at: string }[]; passengers: number; filters: Filters }
 
 function restoreSession(): { result: ImportResult; session: Session } | null {
   try {
-    const session = JSON.parse(sessionStorage.getItem(IMPORT_KEY) ?? '') as Session
+    const stored = JSON.parse(localStorage.getItem(IMPORT_KEY) ?? '') as Session
+    const session = { ...stored, filters: { ...NO_FILTERS, ...stored.filters } }
     const results = session.imports.flatMap(({ text, at }) => {
-      const outcome = parseImport(text, new Date(at))
-      return outcome.ok ? [outcome.result] : []
+      // Read as of now, so flights that have left since the import are flagged.
+      const outcome = parseImport(text)
+      if (!outcome.ok) return []
+      return [{ ...outcome.result, importedAt: at, offers: outcome.result.offers.map((o) => ({ ...o, importedAt: at })) }]
     })
     return results.length ? { result: mergeImports(results), session } : null
   } catch {
@@ -38,7 +34,7 @@ function restoreSession(): { result: ImportResult; session: Session } | null {
 
 function saveSession(session: Session) {
   try {
-    sessionStorage.setItem(IMPORT_KEY, JSON.stringify(session))
+    localStorage.setItem(IMPORT_KEY, JSON.stringify(session))
   } catch {
     // Results still show; they just won't survive a reload.
   }
@@ -82,20 +78,26 @@ export function App() {
   const settingsOpen = useHash() === '#settings'
   const [prefs, setPrefs] = useState(loadPrefs)
   const [saved, setSaved] = useState(restoreSession)
-  const [searching, setSearching] = useState(!saved)
-  const [query, setQuery] = useState<SearchQuery>(() => ({ ...initialQuery(), passengers: saved?.session.passengers ?? 1 }))
+  const [draft, setDraft] = useState(loadDraft)
   const [errors, setErrors] = useState<FieldErrors>({})
   const [asked, setAsked] = useState(false)
-  const [adding, setAdding] = useState(false)
   useTheme(prefs.theme)
+  const { query, adding } = draft
+  const searching = draft.searching || !saved
 
   const updatePrefs = (next: Preferences) => {
     setPrefs(next)
     savePrefs(next)
   }
 
+  const updateDraft = (change: Partial<Draft>) => {
+    const next = { ...draft, ...change }
+    setDraft(next)
+    saveDraft(next)
+  }
+
   const changeQuery = (next: SearchQuery) => {
-    setQuery(next)
+    updateDraft({ query: next })
     setErrors({})
     setAsked(false)
   }
@@ -117,21 +119,26 @@ export function App() {
     saveSession(session)
   }
 
-  const showImport = (result: ImportResult, text: string, add: boolean) => {
+  const showImport = (result: ImportResult, text: string, add: boolean, filters: Filters) => {
     const entry = { text, at: result.importedAt }
     // Rendered synchronously so the results heading exists before it is focused.
     flushSync(() => {
       if (add && saved) {
-        store(mergeImports([saved.result, result]), { ...saved.session, imports: [...saved.session.imports, entry] })
+        store(mergeImports([saved.result, result]), { ...saved.session, imports: [...saved.session.imports, entry], filters })
       } else {
-        store(mergeImports([result]), { imports: [entry], passengers: query.passengers })
+        store(mergeImports([result]), { imports: [entry], passengers: query.passengers, filters })
       }
-      setSearching(false)
+      updateDraft({ searching: false, adding: false })
       setAsked(false)
-      setAdding(false)
     })
     window.scrollTo(0, 0)
     document.getElementById('results-title')?.focus({ preventScroll: true })
+  }
+
+  const newFilters = (): Filters => {
+    const wanted = filtersFor(query)
+    // One set of filters cannot describe two different searches, so show both in full.
+    return adding && saved && JSON.stringify(wanted) !== JSON.stringify(saved.session.filters) ? NO_FILTERS : wanted
   }
 
   const clearAll = () => {
@@ -139,8 +146,7 @@ export function App() {
     setPrefs(DEFAULT_PREFS)
     setSaved(null)
     setAsked(false)
-    setQuery(initialQuery())
-    setSearching(true)
+    setDraft(newDraft())
   }
 
   return (
@@ -150,10 +156,10 @@ export function App() {
           <a href="#" className="text-lg font-bold tracking-tight whitespace-nowrap text-white sm:text-xl no-underline outline-offset-4 focus-visible:outline-white">Points Explorer</a>
           <div className="flex gap-2">
             {!settingsOpen && !searching && (
-              <button type="button" className="btn-hero" onClick={() => setSearching(true)}>New search</button>
+              <button type="button" className="btn-hero" onClick={() => updateDraft({ searching: true })}>New search</button>
             )}
             {!settingsOpen && searching && saved && (
-              <button type="button" className="btn-hero" onClick={() => setSearching(false)}>Results</button>
+              <button type="button" className="btn-hero" onClick={() => updateDraft({ searching: false })}>Results</button>
             )}
             <a href={settingsOpen ? '#' : '#settings'} className="btn-hero">{settingsOpen ? 'Done' : 'Settings'}</a>
           </div>
@@ -170,8 +176,10 @@ export function App() {
                 result={saved.result}
                 passengers={saved.session.passengers}
                 prefs={prefs}
+                filters={saved.session.filters}
+                onFilters={(filters) => store(saved.result, { ...saved.session, filters })}
                 onPassengers={(passengers) => {
-                  setQuery({ ...query, passengers })
+                  updateDraft({ query: { ...query, passengers } })
                   store(saved.result, { ...saved.session, passengers })
                 }}
                 more={
@@ -182,7 +190,7 @@ export function App() {
                     </p>
                     <AskButtons getPrompt={() => FOLLOW_UP_PROMPT} openAssistant={false} />
                     <div className="mt-4">
-                      <ImportPanel ready={false} onImport={(result, text) => showImport(result, text, true)} />
+                      <ImportPanel ready={false} onImport={(result, text) => showImport(result, text, true, saved.session.filters)} />
                     </div>
                     <p className="mt-2 text-sm text-muted">
                       You can also start a new search for other dates, cabins or airlines, and add it to these.
@@ -210,10 +218,10 @@ export function App() {
                 <Step number={3} title="Compare the results">
                   {saved && saved.result.offers.length > 0 && (
                     <div className="mb-2">
-                      <Check label={`Add to my current results (${saved.result.offers.length})`} checked={adding} onChange={setAdding} />
+                      <Check label={`Add to my current results (${saved.result.offers.length})`} checked={adding} onChange={(next) => updateDraft({ adding: next })} />
                     </div>
                   )}
-                  <ImportPanel ready={asked} onImport={(result, text) => showImport(result, text, adding)} />
+                  <ImportPanel ready={asked} onImport={(result, text) => showImport(result, text, adding, newFilters())} />
                 </Step>
               </ol>
             </>
