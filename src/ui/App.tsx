@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { addDays, todayLocal } from '../domain/dates'
 import { validateSearch, type FieldErrors } from '../domain/search'
 import type { ImportResult, SearchQuery } from '../domain/types'
@@ -118,18 +119,19 @@ export function App() {
 
   const showImport = (result: ImportResult, text: string, add: boolean) => {
     const entry = { text, at: result.importedAt }
-    if (add && saved) {
-      store(mergeImports([saved.result, result]), { ...saved.session, imports: [...saved.session.imports, entry] })
-    } else {
-      store(mergeImports([result]), { imports: [entry], passengers: query.passengers })
-    }
-    setSearching(false)
-    setAsked(false)
-    setAdding(false)
-    requestAnimationFrame(() => {
-      window.scrollTo(0, 0)
-      document.getElementById('results-title')?.focus({ preventScroll: true })
+    // Rendered synchronously so the results heading exists before it is focused.
+    flushSync(() => {
+      if (add && saved) {
+        store(mergeImports([saved.result, result]), { ...saved.session, imports: [...saved.session.imports, entry] })
+      } else {
+        store(mergeImports([result]), { imports: [entry], passengers: query.passengers })
+      }
+      setSearching(false)
+      setAsked(false)
+      setAdding(false)
     })
+    window.scrollTo(0, 0)
+    document.getElementById('results-title')?.focus({ preventScroll: true })
   }
 
   const clearAll = () => {
