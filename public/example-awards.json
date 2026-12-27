@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "source": "Seats.aero",
+  "offers": [
+    {
+      "programName": "Air Canada Aeroplan",
+      "origin": "ORD",
+      "destination": "HND",
+      "departureDate": "2027-02-10",
+      "cabin": "business",
+      "milesPerPassenger": 75000,
+      "observedAt": "2027-01-15T14:30:00Z",
+      "seats": 2,
+      "operatingCarrier": "Example Air",
+      "flightNumber": "EX11",
+      "departureAt": "2027-02-10T12:35",
+      "arrivalAt": "2027-02-11T16:20",
+      "durationMinutes": 825,
+      "stops": 0,
+      "taxes": {
+        "amount": 58.3,
+        "currency": "USD",
+        "scope": "per_person"
+      },
+      "bookingUrl": null
+    }
+  ]
+}

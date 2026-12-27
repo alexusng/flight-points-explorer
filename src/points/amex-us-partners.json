@@ -1,0 +1,246 @@
+{
+  "version": 1,
+  "region": "US",
+  "verifiedDate": "2026-12-26",
+  "sourceUrl": "https://www.americanexpress.com/en-us/credit-cards/credit-intel/transfer-amex-points-to-airline-partners/",
+  "transferTermsNote": "Amex's article states a 1,000-point minimum and increments of 1,000 for airline transfers in general. It does not list per-program exceptions or maximums.",
+  "programs": [
+    {
+      "id": "aer-lingus",
+      "name": "Aer Lingus AerClub",
+      "amexUnits": 1,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFeeMayApply": false,
+      "aliases": [
+        "aerclub",
+        "aer lingus"
+      ]
+    },
+    {
+      "id": "aeromexico",
+      "name": "Aeromexico Rewards",
+      "amexUnits": 10,
+      "partnerUnits": 16,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFeeMayApply": false,
+      "aliases": [
+        "aeromexico",
+        "club premier"
+      ]
+    },
+    {
+      "id": "aeroplan",
+      "name": "Air Canada Aeroplan",
+      "amexUnits": 1,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFeeMayApply": false,
+      "aliases": [
+        "aeroplan",
+        "air canada"
+      ]
+    },
+    {
+      "id": "flying-blue",
+      "name": "Air France/KLM Flying Blue",
+      "amexUnits": 1,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFeeMayApply": false,
+      "aliases": [
+        "flying blue",
+        "flyingblue",
+        "air france",
+        "klm",
+        "air france klm"
+      ]
+    },
+    {
+      "id": "ana",
+      "name": "ANA Mileage Club",
+      "amexUnits": 1,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFeeMayApply": false,
+      "aliases": [
+        "ana",
+        "all nippon airways"
+      ]
+    },
+    {
+      "id": "lifemiles",
+      "name": "Avianca LifeMiles",
+      "amexUnits": 1,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFeeMayApply": false,
+      "aliases": [
+        "lifemiles",
+        "avianca"
+      ]
+    },
+    {
+      "id": "british-airways",
+      "name": "British Airways Club",
+      "amexUnits": 1,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFeeMayApply": false,
+      "aliases": [
+        "british airways",
+        "british airways executive club",
+        "british airways avios",
+        "executive club"
+      ]
+    },
+    {
+      "id": "cathay",
+      "name": "Cathay Pacific Asia Miles",
+      "amexUnits": 10,
+      "partnerUnits": 8,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFeeMayApply": false,
+      "aliases": [
+        "asia miles",
+        "cathay",
+        "cathay pacific"
+      ]
+    },
+    {
+      "id": "delta",
+      "name": "Delta SkyMiles",
+      "amexUnits": 1,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFeeMayApply": true,
+      "aliases": [
+        "skymiles",
+        "delta",
+        "delta air lines"
+      ]
+    },
+    {
+      "id": "emirates",
+      "name": "Emirates Skywards",
+      "amexUnits": 10,
+      "partnerUnits": 8,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFeeMayApply": false,
+      "aliases": [
+        "skywards",
+        "emirates"
+      ]
+    },
+    {
+      "id": "iberia",
+      "name": "Iberia Avios",
+      "amexUnits": 10,
+      "partnerUnits": 8,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFeeMayApply": false,
+      "aliases": [
+        "iberia",
+        "iberia plus",
+        "iberia club"
+      ]
+    },
+    {
+      "id": "jetblue",
+      "name": "JetBlue TrueBlue",
+      "amexUnits": 250,
+      "partnerUnits": 200,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFeeMayApply": true,
+      "aliases": [
+        "trueblue",
+        "jetblue"
+      ]
+    },
+    {
+      "id": "qantas",
+      "name": "Qantas Frequent Flyer",
+      "amexUnits": 1,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFeeMayApply": false,
+      "aliases": [
+        "qantas"
+      ]
+    },
+    {
+      "id": "qatar",
+      "name": "Qatar Airways Privilege Club",
+      "amexUnits": 1,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFeeMayApply": false,
+      "aliases": [
+        "privilege club",
+        "qatar",
+        "qatar airways",
+        "qatar airways avios"
+      ]
+    },
+    {
+      "id": "singapore",
+      "name": "Singapore KrisFlyer",
+      "amexUnits": 1,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFeeMayApply": false,
+      "aliases": [
+        "krisflyer",
+        "singapore",
+        "singapore airlines",
+        "singapore airlines krisflyer"
+      ]
+    },
+    {
+      "id": "virgin-atlantic",
+      "name": "Virgin Atlantic Flying Club",
+      "amexUnits": 1,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFeeMayApply": false,
+      "aliases": [
+        "virgin atlantic",
+        "virgin",
+        "virginatlantic",
+        "virgin points"
+      ]
+    }
+  ]
+}
