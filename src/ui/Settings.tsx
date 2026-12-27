@@ -46,6 +46,13 @@ export function Settings({ prefs, onChange, onClear }: {
           <label className="label" htmlFor="amex-balance">Amex Membership Rewards points</label>
           <CountInput id="amex-balance" value={prefs.amexBalance} onChange={(amexBalance) => onChange({ ...prefs, amexBalance })} />
         </div>
+        <div className="mt-4 max-w-xs">
+          <label className="label" htmlFor="min-cents">Lowest value you accept per point</label>
+          <select id="min-cents" className="field" value={prefs.minCents} onChange={(e) => onChange({ ...prefs, minCents: Number(e.target.value) })}>
+            {[0.8, 1, 1.25, 1.5, 1.75, 2, 2.5, 3].map((c) => <option key={c} value={c}>{c}¢</option>)}
+          </select>
+          <p className="mt-1 text-sm text-muted">Below this, the app says to pay cash. At 1.3 times this or more, it is a good deal.</p>
+        </div>
       </section>
 
       <section className="panel">
@@ -125,7 +132,7 @@ export function Settings({ prefs, onChange, onClear }: {
 
       <section className="panel">
         <h2 className="text-lg font-semibold">Clear stored data</h2>
-        <p className="mt-1 text-sm text-muted">Removes your points, miles, bonuses, theme, last search and imported results from this device.</p>
+        <p className="mt-1 text-sm text-muted">Removes your points, miles, bonuses, theme, last search, saved trips and imported results from this device.</p>
         <button type="button" className="btn mt-3 text-bad" onClick={() => confirm('Clear everything saved on this device?') && onClear()}>
           Clear everything
         </button>

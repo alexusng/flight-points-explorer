@@ -29,3 +29,10 @@ export function amexNeeded(miles: number, terms: TransferTerms, bonusBps = 0): T
   const points = Number(ceilDiv(raw > floor ? raw : floor, step) * step)
   return { amexPoints: points, estimated, exceedsMax: terms.maxTransfer !== null && points > terms.maxTransfer }
 }
+
+/** Partner miles that arrive for a transfer. Fractions are dropped. */
+export function milesCredited(amexPoints: number, terms: TransferTerms, bonusBps = 0): number {
+  const points = requireCount(amexPoints, 'amexPoints')
+  const bonus = requireCount(bonusBps, 'bonusBps')
+  return Number((points * BigInt(terms.partnerUnits) * (10_000n + bonus)) / (BigInt(terms.amexUnits) * 10_000n))
+}

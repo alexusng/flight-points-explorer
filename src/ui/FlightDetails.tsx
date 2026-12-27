@@ -1,16 +1,17 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { airportName } from '../domain/airports'
 import { formatDate } from '../domain/dates'
+import { saveKey } from '../domain/flight'
 import { CABIN_LABELS, type AwardOffer } from '../domain/types'
-import { buildFlightQuestion } from '../import/prompt'
+import { removeFlight, saveFlight, setFare, tripWith, type Library } from '../library'
+import type { Preferences } from '../preferences'
 import type { Evaluated } from '../results'
-import { AskButtons } from './AskButtons'
 import { formatDuration, formatStops } from './FlightCard'
 import { OptionDetails } from './OptionRow'
 
-function cashSearchUrl(offer: AwardOffer, passengers: number): string {
+function cashSearchUrl(offer: AwardOffer): string {
   const cabin = CABIN_LABELS[offer.cabin].toLowerCase()
-  const text = `One way flights from ${offer.origin} to ${offer.destination} on ${offer.departureDate} ${cabin} for ${passengers} adults`
+  const text = `One way flights from ${offer.origin} to ${offer.destination} on ${offer.departureDate} ${cabin} for 1 adult`
   return `https://www.google.com/travel/flights?q=${encodeURIComponent(text)}`
 }
 
@@ -27,15 +28,75 @@ function Point({ code, local, fallbackDate, last = false }: { code: string; loca
   )
 }
 
-export function FlightDetails({ group, selectedId, passengers, onClose }: {
+function SaveToTrip({ group, passengers, library, onLibrary }: {
+  group: Evaluated[]
+  passengers: number
+  library: Library
+  onLibrary: (library: Library) => void
+}) {
+  const key = saveKey(group[0]!.offer)
+  const destination = group[0]!.offer.destination
+  const current = tripWith(library, key)
+  const [name, setName] = useState(library.trips.at(-1)?.name ?? `Trip to ${airportName(destination) ?? destination}`)
+
+  if (current) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p role="status">Saved in <strong>{current.name}</strong>.</p>
+        <button type="button" className="btn" onClick={() => onLibrary(removeFlight(library, key))}>Remove</button>
+      </div>
+    )
+  }
+  return (
+    <form
+      className="flex flex-wrap items-end gap-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (name.trim()) onLibrary(saveFlight(library, name.trim(), { key, offers: group.map((g) => g.offer), note: '' }, passengers))
+      }}
+    >
+      <div className="min-w-0 flex-1">
+        <label className="label" htmlFor="trip-name">Save to trip</label>
+        <input id="trip-name" className="field" list="trips" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+        <datalist id="trips">{library.trips.map((t) => <option key={t.name} value={t.name} />)}</datalist>
+      </div>
+      <button className="btn-main">Save</button>
+    </form>
+  )
+}
+
+function CashPrice({ offer, fare, onFare }: { offer: AwardOffer; fare: number | undefined; onFare: (fare: number | null) => void }) {
+  const [text, setText] = useState(fare ? String(fare / 100) : '')
+  return (
+    <div>
+      <label className="label" htmlFor="cash-price">Cash price for one traveler, same flight and cabin (USD)</label>
+      <div className="flex flex-wrap items-center gap-3">
+        <input id="cash-price" className="field max-w-40" inputMode="decimal" autoComplete="off" value={text}
+          onChange={(e) => {
+            const next = e.target.value.replace(/[^\d.]/g, '')
+            setText(next)
+            const minor = Math.round(Number(next) * 100)
+            onFare(minor > 0 && minor < 100_000_000 ? minor : null)
+          }} />
+        <a className="py-2 text-sm" href={cashSearchUrl(offer)} target="_blank" rel="noreferrer">Look it up on Google Flights</a>
+      </div>
+      {!fare && <p className="mt-1 text-sm text-muted">Add this to see whether points are worth using.</p>}
+    </div>
+  )
+}
+
+type Context = { passengers: number; prefs: Preferences; library: Library; onLibrary: (library: Library) => void }
+
+function FlightDetails({ group, selectedId, onClose, passengers, prefs, library, onLibrary }: Context & {
   group: Evaluated[]
   selectedId: string
-  passengers: number
   onClose: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => dialog.current?.showModal(), [])
   const { offer } = group[0]!
+  const key = saveKey(group[0]!.offer)
+  const fare = library.fares[key]
   const facts = [
     offer.operatingCarrier ? `Flown by ${offer.operatingCarrier}` : 'Airline unknown',
     offer.flightNumber,
@@ -70,27 +131,36 @@ export function FlightDetails({ group, selectedId, passengers, onClose }: {
           </ol>
         </section>
 
+        <section className="panel space-y-5" aria-label="Your plans">
+          <CashPrice offer={offer} fare={fare} onFare={(next) => onLibrary(setFare(library, key, next))} />
+          <SaveToTrip group={group} passengers={passengers} library={library} onLibrary={onLibrary} />
+        </section>
+
         <section aria-labelledby="book-title">
           <h3 id="book-title" className="mb-2 text-lg font-semibold">{group.length === 1 ? 'How to book' : `${group.length} ways to book`}</h3>
           <ul className="overflow-hidden rounded-2xl border border-line bg-card">
             {group.map((item) => (
-              <OptionDetails key={item.offer.id} item={item} passengers={passengers} open={item.offer.id === selectedId} />
+              <OptionDetails key={item.offer.id} item={item} passengers={passengers} fare={fare} minCents={prefs.minCents}
+                open={item.offer.id === selectedId} />
             ))}
           </ul>
-          <p className="note mt-3">
-            Transfers are final. Before you move points, check with the airline that the seat is still there, and with Amex that the rate is right.
-          </p>
-        </section>
-
-        <section className="panel" aria-labelledby="more-title">
-          <h3 id="more-title" className="text-lg font-semibold">Look closer</h3>
-          <p className="mt-2">
-            <a href={cashSearchUrl(offer, passengers)} target="_blank" rel="noreferrer">See cash prices on Google Flights</a>
-          </p>
-          <p className="mt-4 mb-3">Or ask your assistant about layovers, aircraft, baggage and change fees for this flight.</p>
-          <AskButtons getPrompt={() => buildFlightQuestion(group.map((g) => g.offer), passengers)} openAssistant />
         </section>
       </div>
     </dialog>
   )
+}
+
+/** Details for whichever flight in `groups` was opened. */
+export function useFlightDialog({ groups, ...context }: Context & { groups: Evaluated[][] }): {
+  open: (offerId: string) => void
+  dialog: ReactNode
+} {
+  const [openId, setOpenId] = useState<string | null>(null)
+  const group = groups.find((g) => g.some((item) => item.offer.id === openId))
+  return {
+    open: setOpenId,
+    dialog: group && openId && (
+      <FlightDetails key={openId} group={group} selectedId={openId} onClose={() => setOpenId(null)} {...context} />
+    ),
+  }
 }

@@ -26,3 +26,15 @@ export function formatDate(date: string): string {
 export function formatTimestamp(iso: string): string {
   return new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
 }
+
+/** Award seats change often, so older sightings get a warning. */
+export const STALE_HOURS = 24
+
+export const hoursSince = (iso: string, now = new Date()) => (now.getTime() - Date.parse(iso)) / 3_600_000
+
+export function describeAge(iso: string, now = new Date()): string {
+  const hours = Math.max(0, hoursSince(iso, now))
+  if (hours < 1) return 'within the last hour'
+  const [count, unit] = hours < 48 ? [Math.floor(hours), 'hour'] : [Math.floor(hours / 24), 'day']
+  return `${count} ${unit}${count === 1 ? '' : 's'} ago`
+}

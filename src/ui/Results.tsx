@@ -1,15 +1,17 @@
 import { useState, type ReactNode } from 'react'
+import { saveKey } from '../domain/flight'
 import { MAX_PASSENGERS } from '../domain/search'
 import { CABIN_LABELS, CABINS, type ImportResult } from '../domain/types'
+import type { Library } from '../library'
 import type { Preferences } from '../preferences'
 import { applyFilters, carriers, evaluate, groupByFlight, NO_FILTERS, sortResults, type Filters, type SortKey } from '../results'
 import { FlightCard } from './FlightCard'
-import { FlightDetails } from './FlightDetails'
+import { useFlightDialog } from './FlightDetails'
 import { Check, Picker } from './Picker'
 
 const PAGE_SIZE = 30
 const SOURCE_LINKS: Record<string, string> = { 'seats.aero': 'https://seats.aero', roame: 'https://roame.travel' }
-const SORTS: [SortKey, string][] = [['amex', 'Points'], ['miles', 'Miles'], ['fees', 'Fees'], ['date', 'Date']]
+const SORTS: [SortKey, string][] = [['amex', 'Points'], ['overall', 'Overall'], ['miles', 'Miles'], ['fees', 'Fees'], ['date', 'Date']]
 
 function Source({ name }: { name: string }) {
   const href = SOURCE_LINKS[name.toLowerCase()]
@@ -18,10 +20,12 @@ function Source({ name }: { name: string }) {
 
 const unique = (values: (string | null)[]) => [...new Set(values.filter((v) => v !== null))].sort()
 
-export function Results({ result, passengers, prefs, filters, onFilters, onPassengers, more }: {
+export function Results({ result, passengers, prefs, library, onLibrary, filters, onFilters, onPassengers, more }: {
   result: ImportResult
   passengers: number
   prefs: Preferences
+  library: Library
+  onLibrary: (library: Library) => void
   filters: Filters
   onFilters: (filters: Filters) => void
   onPassengers: (passengers: number) => void
@@ -30,13 +34,12 @@ export function Results({ result, passengers, prefs, filters, onFilters, onPasse
 }) {
   const [sort, setSort] = useState<SortKey>('amex')
   const [limit, setLimit] = useState(PAGE_SIZE)
-  const [openId, setOpenId] = useState<string | null>(null)
   const { offers, warnings } = result
 
   const all = offers.map((offer) => evaluate(offer, passengers, prefs))
   const shown = applyFilters(all, filters)
   const groups = groupByFlight(sortResults(shown, sort))
-  const opened = groups.find((group) => group.some((item) => item.offer.id === openId))
+  const { open, dialog } = useFlightDialog({ groups, passengers, prefs, library, onLibrary })
   const currencies = new Set(offers.flatMap((o) => o.taxes?.currency ?? []))
   const cabins = new Set(offers.map((o) => o.cabin))
   const active = Object.entries(filters).filter(([key, value]) => Array.isArray(value) ? value.length > 0 : value !== NO_FILTERS[key as keyof Filters]).length
@@ -68,7 +71,7 @@ export function Results({ result, passengers, prefs, filters, onFilters, onPasse
       {warnings.map((w) => <p key={w} className="note mt-3">{w}</p>)}
 
       <p className="mt-4 mb-1 text-sm font-medium" id="sort-label">Sort by</p>
-      <div role="group" aria-labelledby="sort-label" className="grid grid-cols-4 gap-1 rounded-xl border border-line bg-card p-1 sm:max-w-md">
+      <div role="group" aria-labelledby="sort-label" className="grid grid-cols-5 gap-1 rounded-xl border border-line bg-card p-1 sm:max-w-md">
         {SORTS.map(([key, label]) => (
           <button key={key} type="button" aria-pressed={sort === key} onClick={() => setSort(key)}
             className="min-h-11 rounded-lg text-sm font-medium aria-pressed:bg-accent aria-pressed:text-on-accent">
@@ -99,6 +102,11 @@ export function Results({ result, passengers, prefs, filters, onFilters, onPasse
           )}
         </div>
       </details>
+      {sort === 'overall' && (
+        <p className="text-sm text-muted">
+          Counts each point as {prefs.minCents}¢ and adds all fees. Flights with unknown or non-US-dollar fees come last. Change the value in Settings.
+        </p>
+      )}
       {sort === 'fees' && currencies.size > 1 && (
         <p className="text-sm text-muted">Fees are in different currencies, so each currency is sorted on its own.</p>
       )}
@@ -111,7 +119,8 @@ export function Results({ result, passengers, prefs, filters, onFilters, onPasse
       )}
       <ol className="mt-2 space-y-4">
         {groups.slice(0, limit).map((group, i) => (
-          <FlightCard key={group[0]!.offer.id} group={group} passengers={passengers} onOpen={setOpenId}
+          <FlightCard key={group[0]!.offer.id} group={group} passengers={passengers} onOpen={open}
+            fare={library.fares[saveKey(group[0]!.offer)]} minCents={prefs.minCents}
             best={i === 0 && groups.length > 1 && sort === 'amex' && group[0]!.cost !== null && group[0]!.bookable} />
         ))}
       </ol>
@@ -121,9 +130,7 @@ export function Results({ result, passengers, prefs, filters, onFilters, onPasse
         </button>
       )}
       {more}
-      {opened && openId && (
-        <FlightDetails key={openId} group={opened} selectedId={openId} passengers={passengers} onClose={() => setOpenId(null)} />
-      )}
+      {dialog}
     </section>
   )
 }

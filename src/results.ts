@@ -3,6 +3,7 @@ import { flightKey } from './domain/flight'
 import { activeBonusBps, type Preferences } from './preferences'
 import { amexNeeded, type Transfer } from './points/convert'
 import { exciseFeeMinor, findPartner, type Program } from './points/partners'
+import { overallCostMinor } from './points/verdict'
 import { totalTaxesMinor } from './points/value'
 import type { AwardOffer, Cabin, SearchQuery } from './domain/types'
 
@@ -24,6 +25,8 @@ export type Evaluated = {
   } | null
   /** Everything paid in cash by the whole party. Amex's fee is in USD, so it is only added to USD taxes. */
   fees: { amountMinor: number; currency: string } | null
+  /** Points at the owner's minimum value plus every known fee, in US cents. */
+  overallMinor: number | null
   seatCheck: 'enough' | 'too_few' | 'unknown'
   /** False when the seats are known to be too few, or the flight has left. */
   bookable: boolean
@@ -57,10 +60,11 @@ export function evaluate(offer: AwardOffer, passengers: number, prefs: Preferenc
     currency: offer.taxes.currency,
   }
   const bookable = seatCheck !== 'too_few' && offer.departureDate >= today
-  return { offer, partner, totalMiles, existingMiles, bonusBps, cost, fees, seatCheck, bookable }
+  const overallMinor = cost && overallCostMinor(offer, passengers, cost.gross.amexPoints, cost.grossExciseFeeMinor, prefs.minCents)
+  return { offer, overallMinor, partner, totalMiles, existingMiles, bonusBps, cost, fees, seatCheck, bookable }
 }
 
-export type SortKey = 'amex' | 'miles' | 'fees' | 'date'
+export type SortKey = 'overall' | 'amex' | 'miles' | 'fees' | 'date'
 
 export type Filters = {
   cabin: Cabin | 'all'
@@ -113,6 +117,7 @@ function byFees(a: Evaluated, b: Evaluated): number {
 }
 
 const COMPARATORS: Record<SortKey, (a: Evaluated, b: Evaluated) => number> = {
+  overall: (a, b) => compareNullable(a.overallMinor, b.overallMinor),
   amex: byAmex,
   miles: (a, b) => compareNullable(a.totalMiles, b.totalMiles),
   fees: byFees,

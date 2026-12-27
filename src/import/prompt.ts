@@ -1,4 +1,4 @@
-import { CABIN_LABELS, type AwardOffer, type SearchQuery } from '../domain/types'
+import { CABIN_LABELS, type SearchQuery } from '../domain/types'
 import { PARTNERS } from '../points/partners'
 import type { ImportFile } from './parse'
 
@@ -90,23 +90,3 @@ Rules:
 
 /** For the same chat, which already has the search and the format. */
 export const FOLLOW_UP_PROMPT = `${FOLLOW_UP_OPENING}. Send the results you have not sent me yet, including any pages or dates you have not checked, in the same JSON format and with the same rules. ${WHEN_FULL} If there is nothing left, return an empty "rows" list.`
-
-/** A question to read in the chat, not something to import. */
-export function buildFlightQuestion(offers: AwardOffer[], passengers: number): string {
-  const flight = offers[0]!
-  const known = [
-    flight.operatingCarrier && `operated by ${flight.operatingCarrier}`,
-    flight.flightNumber && `flight ${flight.flightNumber}`,
-    flight.departureAt && `departing ${flight.departureAt.slice(11)} local time`,
-  ].filter(Boolean)
-  return `Tell me more about this award flight: ${flight.origin} to ${flight.destination} on ${flight.departureDate}, ${CABIN_LABELS[flight.cabin].toLowerCase()}, for ${passengers} traveler(s)${known.length ? `, ${known.join(', ')}` : ''}. I could book it with: ${offers.map((o) => o.programName).join(', ')}.
-
-Use the Seats.aero connector for the flight itself. Cover, briefly:
-- Each flight segment: times, aircraft, and layover length
-- What the seat is like in this cabin on this aircraft
-- Checked and carry-on bags included
-- Change and cancellation fees for each program listed
-- Whether the seats still show as available, and when that was last checked
-
-Say where each answer comes from, and say so plainly if you cannot find something.`
-}
