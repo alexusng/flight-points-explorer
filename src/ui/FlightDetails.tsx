@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { airportName } from '../domain/airports'
 import { formatDate } from '../domain/dates'
-import { saveKey } from '../domain/flight'
+import { flightKey, saveKey } from '../domain/flight'
 import { CABIN_LABELS, type AwardOffer } from '../domain/types'
-import { removeFlight, saveFlight, setFare, tripWith, type Library } from '../library'
+import { removeFlight, saveFlight, setFare, ticksKey, setTick, tripWith, type Library, type UpdateLibrary } from '../library'
 import type { Preferences } from '../preferences'
 import type { Evaluated } from '../results'
 import { formatDuration, formatStops } from './FlightCard'
 import { OptionDetails } from './OptionRow'
+import { StorageWarning } from './StorageWarning'
 
 function cashSearchUrl(offer: AwardOffer): string {
   const cabin = CABIN_LABELS[offer.cabin].toLowerCase()
@@ -28,22 +29,31 @@ function Point({ code, local, fallbackDate, last = false }: { code: string; loca
   )
 }
 
-function SaveToTrip({ group, passengers, library, onLibrary }: {
+/** Removing a flight also deletes its note, so ask when there is one. */
+export function confirmRemoval(library: Library, key: string): boolean {
+  const note = tripWith(library, key)?.flights.find((flight) => flight.key === key)?.note
+  return !note || confirm('Remove this flight and its note?')
+}
+
+function SaveToTrip({ group, offers, passengers, library, onLibrary }: {
   group: Evaluated[]
+  offers: AwardOffer[]
   passengers: number
   library: Library
-  onLibrary: (library: Library) => void
+  onLibrary: UpdateLibrary
 }) {
   const key = saveKey(group[0]!.offer)
   const destination = group[0]!.offer.destination
   const current = tripWith(library, key)
   const [name, setName] = useState(library.trips.at(-1)?.name ?? `Trip to ${airportName(destination) ?? destination}`)
 
+  const existing = library.trips.find((trip) => trip.name === name.trim())
+
   if (current) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p role="status">Saved in <strong>{current.name}</strong>.</p>
-        <button type="button" className="btn" onClick={() => onLibrary(removeFlight(library, key))}>Remove</button>
+        <button type="button" className="btn" onClick={() => confirmRemoval(library, key) && onLibrary((current) => removeFlight(current, key))}>Remove</button>
       </div>
     )
   }
@@ -52,7 +62,9 @@ function SaveToTrip({ group, passengers, library, onLibrary }: {
       className="flex flex-wrap items-end gap-3"
       onSubmit={(e) => {
         e.preventDefault()
-        if (name.trim()) onLibrary(saveFlight(library, name.trim(), { key, offers: group.map((g) => g.offer), note: '' }, passengers))
+        // Every way to book it, including any hidden by the current filters.
+        const all = offers.filter((offer) => saveKey(offer) === key)
+        if (name.trim()) onLibrary((current) => saveFlight(current, name.trim(), { key, offers: all, note: '' }, passengers))
       }}
     >
       <div className="min-w-0 flex-1">
@@ -61,6 +73,14 @@ function SaveToTrip({ group, passengers, library, onLibrary }: {
         <datalist id="trips">{library.trips.map((t) => <option key={t.name} value={t.name} />)}</datalist>
       </div>
       <button className="btn-main">Save</button>
+      {existing && existing.passengers !== passengers && (
+        <p className="w-full text-sm text-warn">
+          That trip is for {existing.passengers} {existing.passengers === 1 ? 'traveler' : 'travelers'}, not {passengers}. Its totals will use {existing.passengers} until you change it in Trips.
+        </p>
+      )}
+      {!flightKey(group[0]!.offer) && (
+        <p className="w-full text-sm text-muted">The airline, flight number or time is missing, so a saved copy cannot pick up new prices.</p>
+      )}
     </form>
   )
 }
@@ -85,9 +105,17 @@ function CashPrice({ offer, fare, onFare }: { offer: AwardOffer; fare: number | 
   )
 }
 
-type Context = { passengers: number; prefs: Preferences; library: Library; onLibrary: (library: Library) => void }
+type Context = {
+  /** Every offer that a saved flight could include. */
+  offers: AwardOffer[]
+  passengers: number
+  prefs: Preferences
+  library: Library
+  storageFull: boolean
+  onLibrary: UpdateLibrary
+}
 
-function FlightDetails({ group, selectedId, onClose, passengers, prefs, library, onLibrary }: Context & {
+function FlightDetails({ group, selectedId, onClose, offers, passengers, prefs, library, storageFull, onLibrary }: Context & {
   group: Evaluated[]
   selectedId: string
   onClose: () => void
@@ -131,9 +159,10 @@ function FlightDetails({ group, selectedId, onClose, passengers, prefs, library,
           </ol>
         </section>
 
+        {storageFull && <StorageWarning />}
         <section className="panel space-y-5" aria-label="Your plans">
-          <CashPrice offer={offer} fare={fare} onFare={(next) => onLibrary(setFare(library, key, next))} />
-          <SaveToTrip group={group} passengers={passengers} library={library} onLibrary={onLibrary} />
+          <CashPrice offer={offer} fare={fare} onFare={(next) => onLibrary((current) => setFare(current, key, next))} />
+          <SaveToTrip group={group} offers={offers} passengers={passengers} library={library} onLibrary={onLibrary} />
         </section>
 
         <section aria-labelledby="book-title">
@@ -141,6 +170,8 @@ function FlightDetails({ group, selectedId, onClose, passengers, prefs, library,
           <ul className="overflow-hidden rounded-2xl border border-line bg-card">
             {group.map((item) => (
               <OptionDetails key={item.offer.id} item={item} passengers={passengers} fare={fare} minCents={prefs.minCents}
+                ticks={library.ticks[ticksKey(item.offer)] ?? []}
+                onTick={(step, done) => onLibrary((current) => setTick(current, ticksKey(item.offer), step, done))}
                 open={item.offer.id === selectedId} />
             ))}
           </ul>

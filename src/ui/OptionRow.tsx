@@ -40,7 +40,7 @@ function VerdictTag({ verdict }: { verdict: Verdict | null }) {
 /** One way to book, in brief. Shared by the result card and the details view. */
 export function OptionSummary({ item, passengers, fare, minCents }: OptionProps) {
   const verdict = fare ? judge(item, passengers, fare, minCents) : null
-  const { offer, partner, cost, seatCheck } = item
+  const { offer, partner, cost, seatCheck, bookable } = item
   const seats = offer.seats === null ? 'seats unknown' : `${offer.seats} seat${offer.seats === 1 ? '' : 's'}`
   return (
     <span className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-0.5 text-left">
@@ -61,6 +61,7 @@ export function OptionSummary({ item, passengers, fare, minCents }: OptionProps)
       {cost && cost.exciseFeeMinor > 0 && (
         <span className="col-span-2 text-sm text-muted">Plus {formatMoney(cost.exciseFeeMinor, 'USD')} Amex transfer fee</span>
       )}
+      {!bookable && seatCheck !== 'too_few' && <span className="col-span-2 text-sm font-medium text-bad">This flight has left</span>}
       {seatCheck === 'too_few' && <span className="col-span-2 text-sm font-medium text-bad">Not enough seats for {passengers}</span>}
       {seatCheck === 'unknown' && passengers > 1 && (
         <span className="col-span-2 text-sm font-medium text-warn">May not have {passengers} seats</span>
@@ -81,7 +82,12 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-export function OptionDetails({ item, passengers, fare, minCents, open }: OptionProps & { open: boolean }) {
+export function OptionDetails({ item, passengers, fare, minCents, open, ticks, onTick }: OptionProps & {
+  open: boolean
+  /** IDs of the checklist steps already done. */
+  ticks: string[]
+  onTick: (step: string, done: boolean) => void
+}) {
   const { offer, partner, cost, totalMiles, existingMiles, bonusBps, overallMinor } = item
   const verdict = fare ? judge(item, passengers, fare, minCents) : null
   const steps = transferChecklist(item, passengers)
@@ -127,7 +133,7 @@ export function OptionDetails({ item, passengers, fare, minCents, open }: Option
             <Line label={`Taxes and fees for ${passengers}`}>
               {offer.taxes && taxTotal !== null ? formatMoney(taxTotal, offer.taxes.currency) : 'Unknown'}
             </Line>
-            {overallMinor !== null && <Line label={`Overall, with points at ${minCents}¢`}>{formatMoney(overallMinor, 'USD')}</Line>}
+            {overallMinor !== null && <Line label={`Overall, with points and miles held at ${minCents}¢`}>{formatMoney(overallMinor, 'USD')}</Line>}
             <Line label="Seats last seen">{offer.observedAt ? formatTimestamp(offer.observedAt) : 'Unknown'}</Line>
             <Line label="Imported">{formatTimestamp(offer.importedAt)}</Line>
           </dl>
@@ -149,10 +155,11 @@ export function OptionDetails({ item, passengers, fare, minCents, open }: Option
               <summary className="px-4 py-3 text-base font-semibold">Transfer checklist</summary>
               <ol className="space-y-1 px-4 pb-4">
                 {steps.map((step) => (
-                  <li key={step}>
+                  <li key={step.id}>
                     <label className="flex gap-3 py-2">
-                      <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-accent" />
-                      <span>{step}</span>
+                      <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-accent" checked={ticks.includes(step.id)}
+                        onChange={(e) => onTick(step.id, e.target.checked)} />
+                      <span>{step.text}</span>
                     </label>
                   </li>
                 ))}

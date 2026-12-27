@@ -21,11 +21,10 @@ export type Evaluated = {
     incremental: Transfer
     shortfall: number | null
     exciseFeeMinor: number
-    grossExciseFeeMinor: number
   } | null
   /** Everything paid in cash by the whole party. Amex's fee is in USD, so it is only added to USD taxes. */
   fees: { amountMinor: number; currency: string } | null
-  /** Points at the owner's minimum value plus every known fee, in US cents. */
+  /** Points and miles already held, at the owner's minimum value, plus every known fee. In US cents. */
   overallMinor: number | null
   seatCheck: 'enough' | 'too_few' | 'unknown'
   /** False when the seats are known to be too few, or the flight has left. */
@@ -51,7 +50,6 @@ export function evaluate(offer: AwardOffer, passengers: number, prefs: Preferenc
       incremental,
       shortfall: prefs.amexBalance === null ? null : Math.max(0, incremental.amexPoints - prefs.amexBalance),
       exciseFeeMinor: exciseFeeMinor(partner, incremental.amexPoints),
-      grossExciseFeeMinor: exciseFeeMinor(partner, gross.amexPoints),
     }
   }
   const taxTotal = totalTaxesMinor(offer.taxes, passengers)
@@ -60,7 +58,7 @@ export function evaluate(offer: AwardOffer, passengers: number, prefs: Preferenc
     currency: offer.taxes.currency,
   }
   const bookable = seatCheck !== 'too_few' && offer.departureDate >= today
-  const overallMinor = cost && overallCostMinor(offer, passengers, cost.gross.amexPoints, cost.grossExciseFeeMinor, prefs.minCents)
+  const overallMinor = cost && overallCostMinor(offer, passengers, cost.gross.amexPoints, cost.exciseFeeMinor, prefs.minCents)
   return { offer, overallMinor, partner, totalMiles, existingMiles, bonusBps, cost, fees, seatCheck, bookable }
 }
 

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { saveKey } from '../domain/flight'
 import { MAX_PASSENGERS } from '../domain/search'
 import { CABIN_LABELS, CABINS, type ImportResult } from '../domain/types'
-import type { Library } from '../library'
+import type { Library, UpdateLibrary } from '../library'
 import type { Preferences } from '../preferences'
 import { applyFilters, carriers, evaluate, groupByFlight, NO_FILTERS, sortResults, type Filters, type SortKey } from '../results'
 import { FlightCard } from './FlightCard'
@@ -20,12 +20,13 @@ function Source({ name }: { name: string }) {
 
 const unique = (values: (string | null)[]) => [...new Set(values.filter((v) => v !== null))].sort()
 
-export function Results({ result, passengers, prefs, library, onLibrary, filters, onFilters, onPassengers, more }: {
+export function Results({ result, passengers, prefs, library, storageFull, onLibrary, filters, onFilters, onPassengers, more }: {
   result: ImportResult
   passengers: number
   prefs: Preferences
   library: Library
-  onLibrary: (library: Library) => void
+  storageFull: boolean
+  onLibrary: UpdateLibrary
   filters: Filters
   onFilters: (filters: Filters) => void
   onPassengers: (passengers: number) => void
@@ -39,7 +40,7 @@ export function Results({ result, passengers, prefs, library, onLibrary, filters
   const all = offers.map((offer) => evaluate(offer, passengers, prefs))
   const shown = applyFilters(all, filters)
   const groups = groupByFlight(sortResults(shown, sort))
-  const { open, dialog } = useFlightDialog({ groups, passengers, prefs, library, onLibrary })
+  const { open, dialog } = useFlightDialog({ groups, offers, passengers, prefs, library, storageFull, onLibrary })
   const currencies = new Set(offers.flatMap((o) => o.taxes?.currency ?? []))
   const cabins = new Set(offers.map((o) => o.cabin))
   const active = Object.entries(filters).filter(([key, value]) => Array.isArray(value) ? value.length > 0 : value !== NO_FILTERS[key as keyof Filters]).length
@@ -104,7 +105,7 @@ export function Results({ result, passengers, prefs, library, onLibrary, filters
       </details>
       {sort === 'overall' && (
         <p className="text-sm text-muted">
-          Counts each point as {prefs.minCents}¢ and adds all fees. Flights with unknown or non-US-dollar fees come last. Change the value in Settings.
+          Counts each point, and any miles you already have, at {prefs.minCents}¢ per Amex point, and adds all fees. Flights with unknown or non-US-dollar fees come last. Change the value in Settings.
         </p>
       )}
       {sort === 'fees' && currencies.size > 1 && (

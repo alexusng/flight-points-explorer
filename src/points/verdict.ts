@@ -10,6 +10,7 @@ export const VERDICT_LABELS = { good: 'Good deal', fair: 'Fair', cash: 'Pay cash
 const GOOD_MARGIN = 1.3
 
 export function judge(item: Evaluated, passengers: number, cashPerTravelerMinor: number, minCents: number): Verdict {
+  if (!item.bookable) return { kind: 'unknown', reason: item.seatCheck === 'too_few' ? 'there are not enough seats' : 'this flight has left' }
   if (!item.cost) return { kind: 'unknown', reason: 'there is no Amex price' }
   const value = centsPerPoint({
     cashFareTotalMinor: cashPerTravelerMinor * passengers,
@@ -17,7 +18,7 @@ export function judge(item: Evaluated, passengers: number, cashPerTravelerMinor:
     taxes: item.offer.taxes,
     passengers,
     grossAmexPoints: item.cost.gross.amexPoints,
-    transferFeeMinor: item.cost.grossExciseFeeMinor,
+    transferFeeMinor: item.cost.exciseFeeMinor,
   })
   if ('unavailable' in value) return { kind: 'unknown', reason: value.unavailable }
   const { cents } = value

@@ -66,7 +66,7 @@ To roll back, run `git revert HEAD` and push.
 
 ## Privacy
 
-- Points, miles, bonuses, your last search, saved trips and imported results are in `localStorage`, and stay after you close the app. Settings → Clear everything removes them.
+- Points, miles, bonuses, your last search, saved trips, cash prices, checklists and imported results are in `localStorage`, and stay after you close the app. Settings → Clear everything removes them.
 - Browser storage is shared by every site on the same `YOUR_USERNAME.github.io` address, so only publish code you trust there.
 - The page's security policy stops it from sending data to other sites. The offline cache holds only the app's own files.
 

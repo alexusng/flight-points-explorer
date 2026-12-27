@@ -325,7 +325,12 @@ test('opens flight details for the option that was clicked', async ({ page }, in
   expect(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0)
   await page.screenshot({ path: `test-results/details-${info.project.name}.png` })
   await dialog.locator('details[open]').getByText('Transfer checklist').click()
-  await expect(dialog.getByText('Transfer 85,000 points to Delta SkyMiles. This cannot be undone.')).toBeVisible()
+  await dialog.getByLabel('Transfer 85,000 points to Delta SkyMiles. This cannot be undone.').check()
+  await page.reload()
+  await page.getByRole('button', { name: /Delta SkyMiles/ }).click()
+  await dialog.locator('details[open]').getByText('Transfer checklist').click()
+  await expect(dialog.getByLabel('Transfer 85,000 points to Delta SkyMiles. This cannot be undone.')).toBeChecked()
+  await expect(dialog.getByLabel(/^Check that the name on your Delta/)).not.toBeChecked()
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
 })
@@ -360,6 +365,58 @@ test('saves flights to a trip, compares them, and updates them from a new import
   await page.getByRole('link', { name: 'Trips (2)' }).click()
   await expect(table.getByRole('row', { name: /Amex points/ })).toContainText('45,000 ✓')
   await expect(page.getByLabel('Note').first()).toHaveValue('Window seats')
+  page.once('dialog', (d) => d.accept())
   await page.getByRole('button', { name: 'Remove from trip' }).first().click()
   await expect(page.getByRole('link', { name: 'Trips (1)' })).toBeVisible()
+})
+
+test('compares the cheapest way to book overall, including ways hidden by filters', async ({ page }) => {
+  await importText(page, file(
+    offer({ milesPerPassenger: 50000, taxes: { amount: 900, currency: 'USD', scope: 'per_person' } }),
+    offer({ programName: 'Air Canada Aeroplan', milesPerPassenger: 55000, taxes: { amount: 10, currency: 'USD', scope: 'per_person' } }),
+    offer({ flightNumber: 'EX2', milesPerPassenger: 60000 })))
+  await page.getByText('Filters', { exact: true }).click()
+  await page.getByRole('combobox', { name: 'Book with' }).selectOption('ANA Mileage Club')
+  for (const flight of ['EX1', 'EX2']) {
+    await page.locator('main section > ol > li').filter({ hasText: flight }).getByRole('button').click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('button', { name: 'Close' }).click()
+  }
+  await page.getByRole('link', { name: 'Trips (2)' }).click()
+  await expect(page.getByRole('row', { name: /Book with/ })).toContainText('Air Canada Aeroplan')
+  await expect(page.getByRole('row', { name: /Overall cost/ })).toContainText('$835.00 ✓')
+})
+
+test('keeps changes made in two tabs', async ({ page, context }) => {
+  await importText(page, file(offer(), offer({ flightNumber: 'EX2' })))
+  const other = await context.newPage()
+  await other.goto(page.url())
+  await page.locator('ol ul button').first().click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(other.getByRole('link', { name: 'Trips (1)' })).toBeVisible()
+  await other.locator('ol ul button').nth(1).click()
+  await other.getByLabel(/Cash price/).fill('900')
+  await other.reload()
+  await expect(other.getByRole('link', { name: 'Trips (1)' })).toBeVisible()
+  await expect(other.getByText(/¢ per point/)).toHaveCount(1)
+})
+
+test('goes back to the first screen after a fresh start', async ({ page, baseURL }) => {
+  await importText(page, file(offer()))
+  await page.goto('about:blank')
+  await page.goto(baseURL!)
+  await expect(page.locator('#results-title')).toBeVisible()
+  await page.getByRole('link', { name: 'Search', exact: true }).click()
+  await expect(page.locator('#results-title')).toHaveCount(0)
+  await page.goBack()
+  await expect(page.locator('#results-title')).toBeVisible()
+})
+
+test('says so in the flight details when saving fails', async ({ page }) => {
+  await importText(page, file(offer()))
+  await page.evaluate(() => { Storage.prototype.setItem = () => { throw new Error('full') } })
+  await page.locator('ol ul button').first().click()
+  await page.getByLabel(/Cash price/).fill('900')
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('could not save')
+  await expect(page.getByRole('dialog').getByText(/¢ per point/)).toBeVisible()
 })

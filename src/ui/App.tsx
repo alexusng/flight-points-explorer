@@ -3,10 +3,10 @@ import { flushSync } from 'react-dom'
 import { validateSearch, type FieldErrors } from '../domain/search'
 import type { ImportResult, SearchQuery } from '../domain/types'
 import { loadDraft, newDraft, saveDraft, type Draft } from '../draft'
-import { EMPTY_LIBRARY, loadLibrary, refreshTrips, saveLibrary, type Library } from '../library'
+import { EMPTY_LIBRARY, loadLibrary, refreshTrips, saveLibrary, type UpdateLibrary } from '../library'
 import { mergeImports, parseImport } from '../import/parse'
 import { buildPrompt, FOLLOW_UP_PROMPT } from '../import/prompt'
-import { clearStoredData, DEFAULT_PREFS, IMPORT_KEY, loadPrefs, savePrefs, type Preferences } from '../preferences'
+import { clearStoredData, DEFAULT_PREFS, IMPORT_KEY, LIBRARY_KEY, loadPrefs, savePrefs, type Preferences } from '../preferences'
 import { filtersFor, NO_FILTERS, type Filters } from '../results'
 import { AskButtons } from './AskButtons'
 import { ConnectorSetup } from './ConnectorSetup'
@@ -15,6 +15,7 @@ import { Results } from './Results'
 import { Check } from './Picker'
 import { SearchForm } from './SearchForm'
 import { Settings } from './Settings'
+import { StorageWarning } from './StorageWarning'
 import { Trips } from './Trips'
 
 type Session = { imports: { text: string; at: string }[]; passengers: number; filters: Filters }
@@ -97,7 +98,22 @@ export function App() {
     savePrefs(next)
   }
 
-  const updateLibrary = (next: Library) => {
+  // Gives the first screen its own address, so Back returns to it.
+  useEffect(() => {
+    if (!location.hash) history.replaceState(null, '', view)
+  }, [view])
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === LIBRARY_KEY || e.key === null) setLibrary(loadLibrary())
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+
+  const updateLibrary: UpdateLibrary = (change) => {
+    // After a failed save, the only complete copy is the one on screen.
+    const next = change(storageFull ? library : loadLibrary())
     setLibrary(next)
     setStorageFull(!saveLibrary(next))
   }
@@ -141,7 +157,7 @@ export function App() {
       } else {
         store(mergeImports([result]), { imports: [entry], passengers: query.passengers, filters })
       }
-      if (library.trips.length) updateLibrary(refreshTrips(library, result.offers))
+      if (library.trips.length) updateLibrary((current) => refreshTrips(current, result.offers))
       updateDraft({ searching: false, adding: false })
       setAsked(false)
     })
@@ -191,9 +207,9 @@ export function App() {
       </header>
 
       <main className="mx-auto max-w-3xl px-4 pt-5 pb-[max(2rem,env(safe-area-inset-bottom))]">
-        {storageFull && <p role="alert" className="note mb-4">Your browser could not save that. It will be lost when you close the app.</p>}
+        {storageFull && <div className="mb-4"><StorageWarning /></div>}
         {view === '#settings' ? <Settings prefs={prefs} onChange={updatePrefs} onClear={clearAll} />
-          : view === '#trips' ? <Trips library={library} prefs={prefs} onLibrary={updateLibrary} />
+          : view === '#trips' ? <Trips library={library} prefs={prefs} storageFull={storageFull} onLibrary={updateLibrary} />
           : view === '#results' && saved ? (
             <>
               <h1 className="sr-only">Award flight results</h1>
@@ -203,6 +219,7 @@ export function App() {
                 passengers={saved.session.passengers}
                 prefs={prefs}
                 library={library}
+                storageFull={storageFull}
                 onLibrary={updateLibrary}
                 filters={saved.session.filters}
                 onFilters={(filters) => store(saved.result, { ...saved.session, filters })}
