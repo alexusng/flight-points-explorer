@@ -1,112 +1,111 @@
-import { useState } from 'react'
-import { formatDate } from '../domain/dates'
-import { CABIN_LABELS, CABINS, type SearchResult } from '../domain/types'
+import { useState, type ReactNode } from 'react'
+import { MAX_PASSENGERS } from '../domain/search'
+import { CABIN_LABELS, CABINS, type ImportResult } from '../domain/types'
 import type { Preferences } from '../preferences'
 import { applyFilters, evaluate, groupByFlight, NO_FILTERS, sortResults, type Filters, type SortKey } from '../results'
-import { OptionRow } from './OptionRow'
+import { FlightCard } from './FlightCard'
+import { FlightDetails } from './FlightDetails'
+import { Check, Picker } from './Picker'
 
 const PAGE_SIZE = 30
 const SOURCE_LINKS: Record<string, string> = { 'seats.aero': 'https://seats.aero', roame: 'https://roame.travel' }
+const SORTS: [SortKey, string][] = [['amex', 'Points'], ['miles', 'Miles'], ['fees', 'Fees'], ['date', 'Date']]
 
-function duration(minutes: number): string {
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+function Source({ name }: { name: string }) {
+  const href = SOURCE_LINKS[name.toLowerCase()]
+  return href ? <a href={href} target="_blank" rel="noreferrer">{name}</a> : name
 }
 
-function clock(local: string, departureDate: string): string {
-  const days = Math.round((Date.parse(`${local.slice(0, 10)}T00:00Z`) - Date.parse(`${departureDate}T00:00Z`)) / 86_400_000)
-  return local.slice(11) + (days ? ` (${days > 0 ? '+' : ''}${days}d)` : '')
-}
+const unique = (values: (string | null)[]) => [...new Set(values.filter((v) => v !== null))].sort()
 
-export function Attribution({ source }: { source: string }) {
-  const href = SOURCE_LINKS[source.toLowerCase()]
-  return <>Award data: {href ? <a href={href} target="_blank" rel="noreferrer">{source}</a> : source}</>
-}
-
-export function Results({ result, passengers, prefs }: { result: SearchResult; passengers: number; prefs: Preferences }) {
+export function Results({ result, passengers, prefs, onPassengers, more }: {
+  result: ImportResult
+  passengers: number
+  prefs: Preferences
+  onPassengers: (passengers: number) => void
+  /** Controls for fetching the rest of a search. */
+  more: ReactNode
+}) {
   const [sort, setSort] = useState<SortKey>('amex')
   const [filters, setFilters] = useState<Filters>(NO_FILTERS)
   const [limit, setLimit] = useState(PAGE_SIZE)
+  const [openId, setOpenId] = useState<string | null>(null)
+  const { offers, warnings } = result
 
-  const demo = result.offers[0]?.provider === 'mock'
-  const all = result.offers.map((offer) => evaluate(offer, passengers, prefs))
+  if (!offers.length) {
+    return (
+      <section className="panel" role="status">
+        <h2 id="results-title" tabIndex={-1} className="text-lg font-semibold">No award seats found</h2>
+        <p className="mt-1 text-muted">Start a new search with a wider date range, another cabin or a nearby airport.</p>
+      </section>
+    )
+  }
+
+  const all = offers.map((offer) => evaluate(offer, passengers, prefs))
   const groups = groupByFlight(sortResults(applyFilters(all, filters), sort))
-  const unique = (values: (string | null)[]) => [...new Set(values.filter((v) => v !== null))].sort()
-  const sources = unique(result.offers.map((o) => o.sourceName))
-  const programs = unique(result.offers.map((o) => o.programName))
-  const airlines = unique(result.offers.map((o) => o.operatingCarrier))
-  const currencies = new Set(result.offers.flatMap((o) => o.taxes?.currency ?? []))
+  const opened = groups.find((group) => group.some((item) => item.offer.id === openId))
+  const currencies = new Set(offers.flatMap((o) => o.taxes?.currency ?? []))
+  const cabins = new Set(offers.map((o) => o.cabin))
+  const active = Object.entries(filters).filter(([key, value]) => Array.isArray(value) ? value.length > 0 : value !== NO_FILTERS[key as keyof Filters]).length
   const update = (change: Partial<Filters>) => {
     setFilters({ ...filters, ...change })
     setLimit(PAGE_SIZE)
   }
 
-  if (!result.offers.length) {
-    return (
-      <section className="panel" role="status">
-        <h2 className="text-lg font-semibold">No award seats found</h2>
-        <p className="mt-1 text-muted">Try a wider date range, another cabin, or a nearby airport.</p>
-      </section>
-    )
-  }
-
   return (
     <section aria-labelledby="results-title">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <div role="status">
-          <h2 id="results-title" className="text-xl font-semibold">
-            {groups.length} {groups.length === 1 ? 'flight' : 'flights'} for {passengers} {passengers === 1 ? 'traveler' : 'travelers'}
-          </h2>
+      <div className="flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <div role="status">
+            <h2 id="results-title" tabIndex={-1} className="text-xl font-bold outline-none">
+              {groups.length} {groups.length === 1 ? 'flight' : 'flights'} for {passengers} {passengers === 1 ? 'traveler' : 'travelers'}
+            </h2>
+          </div>
+          <p className="text-sm text-muted">
+            {offers.length} {offers.length === 1 ? 'price' : 'prices'} · Award data: {unique(offers.map((o) => o.sourceName)).map((s, i) => <span key={s}>{i > 0 && ', '}<Source name={s} /></span>)}
+          </p>
         </div>
-        <p className="text-sm text-muted">
-          {demo ? <strong className="text-warn">DEMO: made-up flights and prices</strong>
-            : sources.map((s, i) => <span key={s}>{i > 0 && ' · '}<Attribution source={s} /></span>)}
-          {!demo && ' · Imported by you'}
-        </p>
+        <label className="shrink-0 text-sm font-medium sm:flex sm:items-center sm:gap-2">
+          <span className="mb-1 block sm:mb-0">Travelers</span>
+          <select className="field w-20" value={passengers} onChange={(e) => onPassengers(Number(e.target.value))}>
+            {Array.from({ length: MAX_PASSENGERS }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+          </select>
+        </label>
       </div>
-      {result.warnings.map((w) => <p key={w} className="note mt-3">{w}</p>)}
+      {warnings.map((w) => <p key={w} className="note mt-3">{w}</p>)}
 
-      <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <label className="min-w-0"><span className="label">Sort by</span>
-          <select className="field" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
-            <option value="amex">Fewest Amex points</option>
-            <option value="miles">Fewest miles</option>
-            <option value="fees">Lowest fees</option>
-            <option value="date">Departure</option>
-          </select>
-        </label>
-        <label className="min-w-0"><span className="label">Cabin</span>
-          <select className="field" value={filters.cabin} onChange={(e) => update({ cabin: e.target.value as Filters['cabin'] })}>
-            <option value="all">All</option>
-            {CABINS.map((c) => <option key={c} value={c}>{CABIN_LABELS[c]}</option>)}
-          </select>
-        </label>
-        <label className="min-w-0"><span className="label">Book with</span>
-          <select className="field" value={filters.program} onChange={(e) => update({ program: e.target.value })}>
-            <option value="all">All programs</option>
-            {programs.map((p) => <option key={p}>{p}</option>)}
-          </select>
-        </label>
-        <label className="min-w-0"><span className="label">Flown by</span>
-          <select className="field" value={filters.airline} onChange={(e) => update({ airline: e.target.value })}>
-            <option value="all">All airlines</option>
-            {airlines.map((a) => <option key={a}>{a}</option>)}
-          </select>
-        </label>
+      <p className="mt-4 mb-1 text-sm font-medium" id="sort-label">Sort by</p>
+      <div role="group" aria-labelledby="sort-label" className="grid grid-cols-4 gap-1 rounded-xl border border-line bg-card p-1 sm:max-w-md">
+        {SORTS.map(([key, label]) => (
+          <button key={key} type="button" aria-pressed={sort === key} onClick={() => setSort(key)}
+            className="min-h-11 rounded-lg text-sm font-medium aria-pressed:bg-accent aria-pressed:text-on-accent">
+            {label}
+          </button>
+        ))}
       </div>
-      <div className="mt-2 flex flex-wrap gap-x-6">
-        <label className="flex min-h-11 items-center gap-2">
-          <input type="checkbox" className="size-5 accent-accent" checked={filters.transferableOnly}
-            onChange={(e) => update({ transferableOnly: e.target.checked })} />
-          Amex partners only
-        </label>
-        {prefs.amexBalance !== null && (
-          <label className="flex min-h-11 items-center gap-2">
-            <input type="checkbox" className="size-5 accent-accent" checked={filters.affordableOnly}
-              onChange={(e) => update({ affordableOnly: e.target.checked })} />
-            Within my balance
+      <details className="mt-2">
+        <summary className="py-2 text-sm font-medium text-accent">Filters{active > 0 && ` (${active} on)`}</summary>
+        <div className="grid gap-3 pt-1 sm:grid-cols-3">
+          <Picker label="Airlines" any="Any airline" options={unique(offers.map((o) => o.operatingCarrier))}
+            chosen={filters.airlines} onChange={(airlines) => update({ airlines })} />
+          <Picker label="Book with" any="Any program" options={unique(offers.map((o) => o.programName))}
+            chosen={filters.programs} onChange={(programs) => update({ programs })} />
+          <label className="min-w-0">
+            <span className="label">Cabin</span>
+            <select className="field" value={filters.cabin} onChange={(e) => update({ cabin: e.target.value as Filters['cabin'] })}>
+              <option value="all">Any cabin</option>
+              {CABINS.filter((c) => cabins.has(c)).map((c) => <option key={c} value={c}>{CABIN_LABELS[c]}</option>)}
+            </select>
           </label>
-        )}
-      </div>
+        </div>
+        <div className="flex flex-wrap gap-x-6 pt-1">
+          <Check label="Nonstop only" checked={filters.nonstopOnly} onChange={(nonstopOnly) => update({ nonstopOnly })} />
+          <Check label="Amex partners only" checked={filters.transferableOnly} onChange={(transferableOnly) => update({ transferableOnly })} />
+          {prefs.amexBalance !== null && (
+            <Check label="Within my balance" checked={filters.affordableOnly} onChange={(affordableOnly) => update({ affordableOnly })} />
+          )}
+        </div>
+      </details>
       {sort === 'fees' && currencies.size > 1 && (
         <p className="text-sm text-muted">Fees are in different currencies, so each currency is sorted on its own.</p>
       )}
@@ -117,38 +116,20 @@ export function Results({ result, passengers, prefs }: { result: SearchResult; p
           <button type="button" className="btn mt-3" onClick={() => update(NO_FILTERS)}>Clear filters</button>
         </div>
       )}
-      <ol className="mt-3 space-y-3">
-        {groups.slice(0, limit).map((group) => {
-          const { offer } = group[0]!
-          return (
-            <li key={offer.id} className="overflow-hidden rounded-xl border border-line bg-card">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 px-4 pt-3 pb-2">
-                <h3 className="text-lg font-semibold">
-                  {offer.origin} → {offer.destination}
-                  <span className="ml-2 text-base font-normal">{formatDate(offer.departureDate)}</span>
-                </h3>
-                <p className="text-sm font-medium">{CABIN_LABELS[offer.cabin]}</p>
-                <p className="w-full text-sm text-muted">
-                  {offer.operatingCarrier ? `Flown by ${offer.operatingCarrier}` : 'Airline unknown'}
-                  {offer.flightNumber && ` ${offer.flightNumber}`}
-                  {offer.departureAt && ` · Departs ${clock(offer.departureAt, offer.departureDate)}`}
-                  {offer.arrivalAt && ` · Arrives ${clock(offer.arrivalAt, offer.departureDate)}`}
-                  {!offer.departureAt && !offer.arrivalAt && ' · Times unknown'}
-                  {offer.durationMinutes !== null && ` · ${duration(offer.durationMinutes)}`}
-                  {offer.stops !== null && ` · ${offer.stops === 0 ? 'Nonstop' : `${offer.stops} stop${offer.stops > 1 ? 's' : ''}`}`}
-                </p>
-              </div>
-              <ul>
-                {group.map((item) => <OptionRow key={item.offer.id} item={item} passengers={passengers} />)}
-              </ul>
-            </li>
-          )
-        })}
+      <ol className="mt-2 space-y-4">
+        {groups.slice(0, limit).map((group, i) => (
+          <FlightCard key={group[0]!.offer.id} group={group} passengers={passengers} onOpen={setOpenId}
+            best={i === 0 && groups.length > 1 && sort === 'amex' && group[0]!.cost !== null} />
+        ))}
       </ol>
       {groups.length > limit && (
         <button type="button" className="btn mt-4 w-full" onClick={() => setLimit(limit + PAGE_SIZE)}>
           Show more ({groups.length - limit} left)
         </button>
+      )}
+      {more}
+      {opened && openId && (
+        <FlightDetails key={openId} group={opened} selectedId={openId} passengers={passengers} onClose={() => setOpenId(null)} />
       )}
     </section>
   )

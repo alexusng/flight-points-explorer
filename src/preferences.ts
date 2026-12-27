@@ -16,7 +16,6 @@ const prefsSchema = z.object({
   programMiles: z.record(z.string(), count),
   bonuses: z.record(z.string(), bonusSchema),
   theme: z.enum(['system', 'light', 'dark']),
-  onboarded: z.boolean(),
 })
 
 export type Preferences = z.infer<typeof prefsSchema>
@@ -27,7 +26,6 @@ export const DEFAULT_PREFS: Preferences = {
   programMiles: {},
   bonuses: {},
   theme: 'system',
-  onboarded: false,
 }
 
 export function loadPrefs(storage: Pick<Storage, 'getItem'> = localStorage): Preferences {

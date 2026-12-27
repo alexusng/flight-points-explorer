@@ -15,3 +15,7 @@ export const AIRPORTS: readonly (readonly [code: string, name: string])[] = [
   ['MNL', 'Manila'], ['NRT', 'Tokyo Narita'], ['SGN', 'Ho Chi Minh City'], ['SIN', 'Singapore'], ['TPE', 'Taipei'],
   ['AKL', 'Auckland'], ['MEL', 'Melbourne'], ['SYD', 'Sydney'], ['CPT', 'Cape Town'], ['JNB', 'Johannesburg'],
 ]
+
+const names = new Map(AIRPORTS)
+
+export const airportName = (code: string): string | null => names.get(code) ?? null

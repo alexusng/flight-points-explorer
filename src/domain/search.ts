@@ -24,6 +24,10 @@ export function searchSchema(today = todayLocal()) {
         .int('Enter a whole number')
         .min(1, 'At least 1 traveler')
         .max(MAX_PASSENGERS, `At most ${MAX_PASSENGERS} travelers`),
+      airlines: z.array(z.string()),
+      programs: z.array(z.string()),
+      amexOnly: z.boolean(),
+      nonstop: z.boolean(),
     })
     .superRefine((query, ctx) => {
       const fail = (path: keyof SearchQuery, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })

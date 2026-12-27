@@ -1,0 +1,68 @@
+import { useState } from 'react'
+
+const ASSISTANTS = [['Claude', 'https://claude.ai/new'], ['ChatGPT', 'https://chatgpt.com/']] as const
+
+/** Copies before the click finishes: the async clipboard API can fail once the new tab takes focus. */
+function copyNow(text: string): boolean {
+  const box = document.createElement('textarea')
+  box.value = text
+  box.readOnly = true
+  box.className = 'fixed top-0 left-0 opacity-0'
+  // An open modal makes everything outside it unfocusable, which would silently copy nothing.
+  const host = document.querySelector('dialog[open]') ?? document.body
+  host.append(box)
+  box.focus({ preventScroll: true })
+  box.select()
+  box.setSelectionRange(0, text.length)
+  try {
+    return document.activeElement === box && document.execCommand('copy')
+  } catch {
+    return false
+  } finally {
+    box.remove()
+  }
+}
+
+export function AskButtons({ getPrompt, openAssistant, onAsked }: {
+  /** Returns null when the search is not valid yet. */
+  getPrompt: () => string | null
+  openAssistant: boolean
+  onAsked?: () => void
+}) {
+  const [prompt, setPrompt] = useState<{ text: string; copied: boolean } | null>(null)
+
+  const copy = (): boolean => {
+    const text = getPrompt()
+    if (text === null) return false
+    setPrompt({ text, copied: copyNow(text) })
+    onAsked?.()
+    return true
+  }
+
+  return (
+    <>
+      <div className="flex flex-wrap gap-3">
+        {openAssistant && ASSISTANTS.map(([name, url]) => (
+          <a key={name} href={url} target="_blank" rel="noreferrer" onClick={(e) => { if (!copy()) e.preventDefault() }}
+            className="btn-main flex-1 whitespace-nowrap no-underline sm:flex-none">
+            Copy and open {name}
+          </a>
+        ))}
+        <button type="button" className="btn flex-1 whitespace-nowrap sm:flex-none" onClick={copy}>
+          {openAssistant ? 'Just copy' : 'Copy follow-up'}
+        </button>
+      </div>
+      {prompt && (
+        <>
+          <p role="status" className="mt-3 font-medium text-accent">
+            {prompt.copied ? 'Prompt copied. Paste it into the chat.' : 'Your browser blocked copying. Copy the prompt below yourself.'}
+          </p>
+          <details open={!prompt.copied}>
+            <summary className="py-2 text-sm font-medium text-accent">Show prompt</summary>
+            <textarea className="field font-mono text-sm" rows={8} readOnly value={prompt.text} aria-label="Search prompt" />
+          </details>
+        </>
+      )}
+    </>
+  )
+}

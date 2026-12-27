@@ -8,15 +8,24 @@ export type Program = {
   minTransfer: number | null
   increment: number | null
   maxTransfer: number | null
-  exciseFeeMayApply: boolean
+  /** Amex passes on US excise tax for transfers to US airlines. */
+  exciseFee: boolean
+  /** Set when Amex has no direct transfer and points must pass through another program. */
+  via: string | null
+  note: string | null
   aliases: string[]
 }
 
 export const PARTNERS: readonly Program[] = data.programs
 export const PARTNER_DATA = {
   verifiedDate: data.verifiedDate,
-  sourceUrl: data.sourceUrl,
-  note: data.transferTermsNote,
+  sources: data.sources,
+}
+
+/** US cents Amex charges for one transfer to a US airline. */
+export function exciseFeeMinor(program: Program, amexPoints: number): number {
+  if (!program.exciseFee) return 0
+  return Math.min(Math.ceil((amexPoints * data.exciseFee.centsPer100Points) / 100), data.exciseFee.maxCents)
 }
 
 const normalize = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()

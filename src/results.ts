@@ -1,6 +1,6 @@
 import { activeBonusBps, type Preferences } from './preferences'
 import { amexNeeded, type Transfer } from './points/convert'
-import { findPartner, type Program } from './points/partners'
+import { exciseFeeMinor, findPartner, type Program } from './points/partners'
 import type { AwardOffer, Cabin } from './domain/types'
 
 export type Evaluated = {
@@ -16,6 +16,8 @@ export type Evaluated = {
     incrementalBase: Transfer
     incremental: Transfer
     shortfall: number | null
+    exciseFeeMinor: number
+    grossExciseFeeMinor: number
   } | null
   seatCheck: 'enough' | 'too_few' | 'unknown'
 }
@@ -31,12 +33,15 @@ export function evaluate(offer: AwardOffer, passengers: number, prefs: Preferenc
   if (partner && totalMiles !== null) {
     const deficit = Math.max(0, totalMiles - existingMiles)
     const incremental = amexNeeded(deficit, partner, bonusBps)
+    const gross = amexNeeded(totalMiles, partner, bonusBps)
     cost = {
       grossBase: amexNeeded(totalMiles, partner),
-      gross: amexNeeded(totalMiles, partner, bonusBps),
+      gross,
       incrementalBase: amexNeeded(deficit, partner),
       incremental,
       shortfall: prefs.amexBalance === null ? null : Math.max(0, incremental.amexPoints - prefs.amexBalance),
+      exciseFeeMinor: exciseFeeMinor(partner, incremental.amexPoints),
+      grossExciseFeeMinor: exciseFeeMinor(partner, gross.amexPoints),
     }
   }
   return { offer, partner, totalMiles, existingMiles, bonusBps, cost, seatCheck }
@@ -46,21 +51,23 @@ export type SortKey = 'amex' | 'miles' | 'fees' | 'date'
 
 export type Filters = {
   cabin: Cabin | 'all'
-  program: string
-  airline: string
+  programs: string[]
+  airlines: string[]
+  nonstopOnly: boolean
   affordableOnly: boolean
   transferableOnly: boolean
 }
 
 export const NO_FILTERS: Filters = {
-  cabin: 'all', program: 'all', airline: 'all', affordableOnly: false, transferableOnly: false,
+  cabin: 'all', programs: [], airlines: [], nonstopOnly: false, affordableOnly: false, transferableOnly: false,
 }
 
 export function applyFilters(items: Evaluated[], filters: Filters): Evaluated[] {
   return items.filter(({ offer, partner, cost }) =>
     (filters.cabin === 'all' || offer.cabin === filters.cabin) &&
-    (filters.program === 'all' || offer.programName === filters.program) &&
-    (filters.airline === 'all' || offer.operatingCarrier === filters.airline) &&
+    (!filters.programs.length || filters.programs.includes(offer.programName)) &&
+    (!filters.airlines.length || (offer.operatingCarrier !== null && filters.airlines.includes(offer.operatingCarrier))) &&
+    (!filters.nonstopOnly || offer.stops === 0) &&
     (!filters.transferableOnly || partner !== null) &&
     (!filters.affordableOnly || cost?.shortfall === 0),
   )

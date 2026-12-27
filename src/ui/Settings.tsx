@@ -51,8 +51,10 @@ export function Settings({ prefs, onChange, onClear }: {
       <section className="panel">
         <h2 className="text-lg font-semibold">Airline programs</h2>
         <p className="mt-1 text-sm text-muted">
-          Add miles you already have, or a transfer bonus Amex is offering you. Rates checked {PARTNER_DATA.verifiedDate} on{' '}
-          <a href={PARTNER_DATA.sourceUrl} target="_blank" rel="noreferrer">Amex’s site</a>. Your account may differ.
+          Add miles you already have, or a transfer bonus Amex is offering you. Rates checked {PARTNER_DATA.verifiedDate} with{' '}
+          {PARTNER_DATA.sources.map((s, i) => (
+            <span key={s.url}>{i > 0 && ' and '}<a href={s.url} target="_blank" rel="noreferrer">{s.name}</a></span>
+          ))}. Your account may differ.
         </p>
         <ul className="mt-3 divide-y divide-line">
           {PARTNERS.map((p) => {
@@ -64,7 +66,7 @@ export function Settings({ prefs, onChange, onClear }: {
                   <summary className="py-3">
                     <span className="font-medium">{p.name}</span>{' '}
                     <span className="text-sm text-muted">
-                      {p.amexUnits}:{p.partnerUnits}
+                      {p.amexUnits}:{p.partnerUnits}{p.via && ` via ${p.via}`}
                       {miles !== null && ` · ${miles.toLocaleString('en-US')} miles`}
                       {bonus && (activeBonusBps(bonus) ? ` · ${bonus.bps / 100}% bonus` : ' · bonus expired')}
                     </span>
@@ -117,8 +119,7 @@ export function Settings({ prefs, onChange, onClear }: {
       <section className="panel">
         <h2 className="text-lg font-semibold">Where results come from</h2>
         <p className="mt-1">
-          This app never searches airlines itself. Demo mode makes up flights. My results shows what you import, usually from an
-          assistant using <a href="https://seats.aero" target="_blank" rel="noreferrer">Seats.aero</a>. That data is cached and can be out of date.
+          This app never searches airlines itself. It shows what you import, usually from an assistant using <a href="https://seats.aero" target="_blank" rel="noreferrer">Seats.aero</a>. That data is cached and can be out of date.
         </p>
       </section>
 

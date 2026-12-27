@@ -28,23 +28,22 @@ const offer = (change: object = {}) => ({
 })
 const file = (...offers: object[]) => JSON.stringify({ version: 1, source: 'Seats.aero', offers })
 const importText = async (page: Page, text: string) => {
-  await page.getByRole('button', { name: 'My results' }).click()
-  await page.getByLabel(/Paste the assistant/).fill(text)
+  await page.getByText('Type it in or use a file').click()
+  await page.getByLabel(/Assistant’s reply/).fill(text)
   await page.getByRole('button', { name: 'Import', exact: true }).click()
 }
 
-test('demo search shows labeled results and the math', async ({ page }, info) => {
-  await page.getByRole('button', { name: 'Search demo flights' }).click()
+test('checks the form and fits the screen', async ({ page }, info) => {
+  await expect(page.getByText(/demo/i)).toHaveCount(0)
+  await page.getByRole('link', { name: 'Copy and open Claude' }).click()
   await expect(page.getByText('Enter a three-letter airport code')).toBeVisible()
   await expect(page.getByLabel('To', { exact: true })).toBeFocused()
   await page.getByLabel('To', { exact: true }).fill('hnd')
-  await page.keyboard.press('Enter')
-  await expect(page.getByText('DEMO: made-up flights and prices')).toBeVisible()
-  await page.locator('summary').first().press('Enter')
-  await expect(page.getByText('Amex points to transfer').first()).toBeVisible()
-  await expect(page.getByText('Transfers are final.').first()).toBeVisible()
+  await expect(page.locator('form p', { hasText: 'Tokyo Haneda' })).toBeVisible()
+  await page.getByRole('button', { name: 'Swap airports' }).click()
+  await expect(page.getByLabel('From', { exact: true })).toHaveValue('HND')
   await noSidewaysScroll(page)
-  await page.screenshot({ path: `test-results/demo-${info.project.name}.png` })
+  await page.screenshot({ path: `test-results/search-${info.project.name}.png`, fullPage: true })
 })
 
 test('imports results, groups one flight and ranks unknown prices last', async ({ page }, info) => {
@@ -52,33 +51,43 @@ test('imports results, groups one flight and ranks unknown prices last', async (
     offer({ programName: 'United MileagePlus', milesPerPassenger: 100 }),
     offer({ programName: 'Cathay Pacific Asia Miles', milesPerPassenger: 80000 }), offer()) + '\n```')
   await expect(page.getByRole('heading', { name: '1 flight for 1 traveler' })).toBeVisible()
-  await expect(page.locator('ol summary')).toHaveText([/ANA.*60,000/, /Cathay.*100,000/, /United.*no Amex transfer/])
+  await expect(page.locator('ol ul button')).toHaveText([/ANA.*60,000/, /Cathay.*100,000/, /United.*no Amex transfer/])
   await expect(page.getByRole('link', { name: 'Seats.aero', exact: true })).toHaveAttribute('href', 'https://seats.aero')
-  await page.locator('ol summary').first().click()
+  await page.locator('ol ul button').first().click()
   await page.getByLabel(/Cash price/).first().fill('1300')
   await expect(page.getByText('2.00¢ per Amex point')).toBeVisible()
   await noSidewaysScroll(page)
-  await page.screenshot({ path: `test-results/import-${info.project.name}.png`, fullPage: true })
+  await page.screenshot({ path: `test-results/import-${info.project.name}.png` })
+  await page.getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByLabel('Travelers').selectOption('3')
   await expect(page.getByText('Not enough seats for 3')).toHaveCount(3)
   await page.reload()
-  await expect(page.getByRole('heading', { name: '1 flight for 1 traveler' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '1 flight for 3 travelers' })).toBeVisible()
+  await page.getByRole('button', { name: 'New search' }).click()
+  await page.getByRole('button', { name: 'Results' }).click()
+  await expect(page.locator('ol ul button')).toHaveCount(3)
 })
 
-test('a bad import explains itself and does not fall back to demo', async ({ page }) => {
+test('a bad import explains itself', async ({ page }) => {
   await importText(page, file(offer({ milesPerPassenger: 'lots', bookingUrl: 'javascript:alert(1)' })))
   await expect(page.getByRole('alert')).toContainText('offers.0.milesPerPassenger')
   await expect(page.getByRole('alert')).toContainText('offers.0.bookingUrl')
-  await expect(page.getByText(/DEMO/)).toHaveCount(0)
+  await expect(page.locator('#results-title')).toHaveCount(0)
 })
 
-test('copies a prompt for the search', async ({ page, context }) => {
+test('copies the prompt, refuses it as a reply, then pastes the real reply', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  await page.getByRole('button', { name: 'My results' }).click()
   await page.getByLabel('To', { exact: true }).fill('HND')
-  await page.getByRole('button', { name: 'Copy search prompt' }).click()
-  await expect(page.getByText('Prompt copied.')).toBeVisible()
+  await page.getByRole('button', { name: 'Just copy' }).click()
+  await expect(page.getByText(/Prompt copied/)).toBeVisible()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('from ORD to HND')
+  await page.getByRole('button', { name: 'Paste reply' }).click()
+  await expect(page.getByRole('alert')).toContainText('That is the search prompt')
+  await page.evaluate((text) => navigator.clipboard.writeText(text), file(offer()))
+  await page.getByRole('button', { name: 'Paste reply' }).click()
+  await expect(page.locator('#results-title')).toBeFocused()
+  await expect(page.locator('#results-title')).toHaveText('1 flight for 1 traveler')
 })
 
 test('settings persist, change results, and can be cleared', async ({ page }, info) => {
@@ -93,8 +102,8 @@ test('settings persist, change results, and can be cleared', async ({ page }, in
   await page.screenshot({ path: `test-results/settings-${info.project.name}.png` })
   await page.reload()
   await expect(page.getByLabel('Amex Membership Rewards points')).toHaveValue('40,000')
-  await page.getByRole('link', { name: 'Back to search' }).click()
-  await expect(page.locator('ol summary')).toContainText('40,000')
+  await page.getByRole('link', { name: 'Done' }).click()
+  await expect(page.locator('ol ul button')).toContainText('40,000')
   await page.screenshot({ path: `test-results/dark-${info.project.name}.png` })
   await page.getByRole('link', { name: 'Settings' }).click()
   page.once('dialog', (d) => d.accept())
@@ -137,4 +146,85 @@ test('the page is not allowed to contact other sites', async ({ page }) => {
   const blocked = await page.evaluate(() => fetch('https://example.com').then(() => false, () => true))
   expect(blocked).toBe(true)
   problems.get(page)!.splice(0)
+})
+
+test('sorts and filters several flights', async ({ page }, info) => {
+  await importText(page, file(
+    offer({ arrivalAt: `${inDays(21)}T14:20`, durationMinutes: 800, stops: 0 }),
+    offer({ programName: 'Air Canada Aeroplan', milesPerPassenger: 75000 }),
+    offer({ flightNumber: 'SA7', operatingCarrier: 'Sample Air', cabin: 'economy', milesPerPassenger: 30000, programName: 'Aeromexico Rewards', departureAt: null, stops: 1 }),
+    offer({ flightNumber: 'SA9', operatingCarrier: 'Sample Air', cabin: 'first', departureDate: inDays(15), departureAt: `${inDays(15)}T08:00`, taxes: null, programName: 'United MileagePlus' })))
+  await expect(page.locator('#results-title')).toHaveText('3 flights for 1 traveler')
+  await expect(page.getByText('Fewest points')).toHaveCount(1)
+  await page.screenshot({ path: `test-results/results-${info.project.name}.png`, fullPage: true })
+  await page.getByRole('button', { name: 'Date' }).click()
+  await expect(page.locator('ol ul button').first()).toContainText('United')
+  await page.getByText('Filters', { exact: true }).click()
+  await page.getByRole('combobox', { name: 'Airlines' }).selectOption('Example Air')
+  await expect(page.locator('#results-title')).toHaveText('1 flight for 1 traveler')
+  await page.getByRole('combobox', { name: 'Airlines' }).selectOption('Sample Air')
+  await expect(page.locator('#results-title')).toHaveText('3 flights for 1 traveler')
+  await page.screenshot({ path: `test-results/filters-${info.project.name}.png` })
+  await page.getByRole('button', { name: 'Remove Example Air' }).click()
+  await page.getByLabel('Amex partners only').check()
+  await page.getByRole('combobox', { name: 'Cabin' }).selectOption('economy')
+  await expect(page.locator('#results-title')).toHaveText('1 flight for 1 traveler')
+  await noSidewaysScroll(page)
+})
+
+for (const [name, url] of [['Claude', 'https://claude.ai/new'], ['ChatGPT', 'https://chatgpt.com/']] as const) {
+  test(`copies the prompt and opens ${name}`, async ({ page, context }, info) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await context.route(url, (route) => route.fulfill({ body: 'stub', contentType: 'text/html' }))
+    await page.getByLabel('To', { exact: true }).fill('HND')
+    await page.getByText('More options').click()
+    await page.getByRole('combobox', { name: 'Airlines' }).selectOption('ANA')
+    await page.getByLabel('Nonstop only').check()
+    await noSidewaysScroll(page)
+    const [opened] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: `Copy and open ${name}` }).click()])
+    await opened.waitForURL(url)
+    await opened.close()
+    await page.bringToFront()
+    const copied = await page.evaluate(() => navigator.clipboard.readText())
+    expect(copied).toContain('operated by: ANA.')
+    expect(copied).toContain('Only nonstop flights.')
+    await page.screenshot({ path: `test-results/ask-${info.project.name}.png`, fullPage: true })
+  })
+}
+
+test('adds more results from a follow-up and from a new search', async ({ page }) => {
+  await importText(page, file(offer()))
+  await page.getByText('Get more results').click()
+  await importText(page, file(offer(), offer({ flightNumber: 'EX2' })))
+  await expect(page.locator('#results-title')).toHaveText('2 flights for 1 traveler')
+  await page.getByRole('button', { name: 'New search' }).click()
+  await page.getByLabel('Add to my current results (2)').check()
+  await importText(page, file(offer({ flightNumber: 'EX3' })))
+  await expect(page.locator('#results-title')).toHaveText('3 flights for 1 traveler')
+  await page.reload()
+  await expect(page.locator('#results-title')).toHaveText('3 flights for 1 traveler')
+  await page.getByRole('button', { name: 'New search' }).click()
+  await importText(page, file(offer({ flightNumber: 'EX4' })))
+  await expect(page.locator('#results-title')).toHaveText('1 flight for 1 traveler')
+})
+
+test('opens flight details for the option that was clicked', async ({ page, context }, info) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await importText(page, file(
+    offer({ arrivalAt: `${inDays(21)}T14:20`, durationMinutes: 800, stops: 1, connections: 'YYZ', aircraft: 'Boeing 787-9' }),
+    offer({ programName: 'Delta SkyMiles', milesPerPassenger: 85000 })))
+  await page.getByRole('button', { name: /Delta SkyMiles/ }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Connects in YYZ')
+  await expect(dialog).toContainText('Boeing 787-9')
+  await expect(dialog.getByText('Plus $51.00 Amex transfer fee')).toBeVisible()
+  await expect(dialog.locator('details[open]')).toHaveCount(1)
+  await expect(dialog.locator('details[open]')).toContainText('Delta')
+  await expect(dialog.getByRole('link', { name: /Google Flights/ })).toHaveAttribute('href', /ORD%20to%20HND/)
+  expect(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0)
+  await page.screenshot({ path: `test-results/details-${info.project.name}.png` })
+  await dialog.getByRole('button', { name: 'Just copy' }).click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('Tell me more about this award flight: ORD to HND')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
 })

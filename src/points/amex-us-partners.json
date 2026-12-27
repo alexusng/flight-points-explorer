@@ -1,10 +1,38 @@
 {
-  "version": 1,
+  "version": 2,
   "region": "US",
   "verifiedDate": "2026-12-26",
-  "sourceUrl": "https://www.americanexpress.com/en-us/credit-cards/credit-intel/transfer-amex-points-to-airline-partners/",
-  "transferTermsNote": "Amex's article states a 1,000-point minimum and increments of 1,000 for airline transfers in general. It does not list per-program exceptions or maximums.",
+  "sources": [
+    {
+      "name": "Amex",
+      "url": "https://www.americanexpress.com/en-us/credit-cards/credit-intel/transfer-amex-points-to-airline-partners/"
+    },
+    {
+      "name": "Frequent Miler",
+      "url": "https://frequentmiler.com/amex-transfer-partners/"
+    }
+  ],
+  "exciseFee": {
+    "centsPer100Points": 6,
+    "maxCents": 9900
+  },
   "programs": [
+    {
+      "id": "ana",
+      "name": "ANA Mileage Club",
+      "amexUnits": 1,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFee": false,
+      "via": null,
+      "note": null,
+      "aliases": [
+        "ana",
+        "all nippon airways"
+      ]
+    },
     {
       "id": "aer-lingus",
       "name": "Aer Lingus AerClub",
@@ -13,7 +41,9 @@
       "minTransfer": 1000,
       "increment": 1000,
       "maxTransfer": null,
-      "exciseFeeMayApply": false,
+      "exciseFee": false,
+      "via": null,
+      "note": null,
       "aliases": [
         "aerclub",
         "aer lingus"
@@ -27,7 +57,9 @@
       "minTransfer": 1000,
       "increment": 1000,
       "maxTransfer": null,
-      "exciseFeeMayApply": false,
+      "exciseFee": false,
+      "via": null,
+      "note": null,
       "aliases": [
         "aeromexico",
         "club premier"
@@ -41,7 +73,9 @@
       "minTransfer": 1000,
       "increment": 1000,
       "maxTransfer": null,
-      "exciseFeeMayApply": false,
+      "exciseFee": false,
+      "via": null,
+      "note": null,
       "aliases": [
         "aeroplan",
         "air canada"
@@ -55,27 +89,15 @@
       "minTransfer": 1000,
       "increment": 1000,
       "maxTransfer": null,
-      "exciseFeeMayApply": false,
+      "exciseFee": false,
+      "via": null,
+      "note": null,
       "aliases": [
         "flying blue",
         "flyingblue",
         "air france",
         "klm",
         "air france klm"
-      ]
-    },
-    {
-      "id": "ana",
-      "name": "ANA Mileage Club",
-      "amexUnits": 1,
-      "partnerUnits": 1,
-      "minTransfer": 1000,
-      "increment": 1000,
-      "maxTransfer": null,
-      "exciseFeeMayApply": false,
-      "aliases": [
-        "ana",
-        "all nippon airways"
       ]
     },
     {
@@ -86,7 +108,9 @@
       "minTransfer": 1000,
       "increment": 1000,
       "maxTransfer": null,
-      "exciseFeeMayApply": false,
+      "exciseFee": false,
+      "via": null,
+      "note": null,
       "aliases": [
         "lifemiles",
         "avianca"
@@ -100,7 +124,9 @@
       "minTransfer": 1000,
       "increment": 1000,
       "maxTransfer": null,
-      "exciseFeeMayApply": false,
+      "exciseFee": false,
+      "via": null,
+      "note": null,
       "aliases": [
         "british airways",
         "british airways executive club",
@@ -116,7 +142,9 @@
       "minTransfer": 1000,
       "increment": 1000,
       "maxTransfer": null,
-      "exciseFeeMayApply": false,
+      "exciseFee": false,
+      "via": null,
+      "note": null,
       "aliases": [
         "asia miles",
         "cathay",
@@ -131,7 +159,9 @@
       "minTransfer": 1000,
       "increment": 1000,
       "maxTransfer": null,
-      "exciseFeeMayApply": true,
+      "exciseFee": true,
+      "via": null,
+      "note": null,
       "aliases": [
         "skymiles",
         "delta",
@@ -146,21 +176,40 @@
       "minTransfer": 1000,
       "increment": 1000,
       "maxTransfer": null,
-      "exciseFeeMayApply": false,
+      "exciseFee": false,
+      "via": null,
+      "note": null,
       "aliases": [
         "skywards",
         "emirates"
       ]
     },
     {
-      "id": "iberia",
-      "name": "Iberia Avios",
-      "amexUnits": 10,
-      "partnerUnits": 8,
+      "id": "finnair",
+      "name": "Finnair Plus",
+      "amexUnits": 1,
+      "partnerUnits": 1,
       "minTransfer": 1000,
       "increment": 1000,
       "maxTransfer": null,
-      "exciseFeeMayApply": false,
+      "exciseFee": false,
+      "via": "British Airways",
+      "note": "Two steps: transfer Amex points to British Airways, then move the Avios to Finnair at 1:1. Finnair requires linked accounts with matching details, and a Finnair account at least 30 days old.",
+      "aliases": [
+        "finnair"
+      ]
+    },
+    {
+      "id": "iberia",
+      "name": "Iberia Avios",
+      "amexUnits": 1,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFee": false,
+      "via": null,
+      "note": "Amex's October 2026 article lists Iberia at 1:0.8, but every other source we checked says 1:1. Confirm the rate on Amex's transfer screen.",
       "aliases": [
         "iberia",
         "iberia plus",
@@ -172,10 +221,12 @@
       "name": "JetBlue TrueBlue",
       "amexUnits": 250,
       "partnerUnits": 200,
-      "minTransfer": 1000,
-      "increment": 1000,
+      "minTransfer": 250,
+      "increment": 250,
       "maxTransfer": null,
-      "exciseFeeMayApply": true,
+      "exciseFee": true,
+      "via": null,
+      "note": null,
       "aliases": [
         "trueblue",
         "jetblue"
@@ -189,7 +240,9 @@
       "minTransfer": 1000,
       "increment": 1000,
       "maxTransfer": null,
-      "exciseFeeMayApply": false,
+      "exciseFee": false,
+      "via": null,
+      "note": null,
       "aliases": [
         "qantas"
       ]
@@ -202,7 +255,9 @@
       "minTransfer": 1000,
       "increment": 1000,
       "maxTransfer": null,
-      "exciseFeeMayApply": false,
+      "exciseFee": false,
+      "via": null,
+      "note": null,
       "aliases": [
         "privilege club",
         "qatar",
@@ -218,7 +273,9 @@
       "minTransfer": 1000,
       "increment": 1000,
       "maxTransfer": null,
-      "exciseFeeMayApply": false,
+      "exciseFee": false,
+      "via": null,
+      "note": null,
       "aliases": [
         "krisflyer",
         "singapore",
@@ -234,7 +291,9 @@
       "minTransfer": 1000,
       "increment": 1000,
       "maxTransfer": null,
-      "exciseFeeMayApply": false,
+      "exciseFee": false,
+      "via": null,
+      "note": null,
       "aliases": [
         "virgin atlantic",
         "virgin",

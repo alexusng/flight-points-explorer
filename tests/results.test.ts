@@ -5,11 +5,11 @@ import type { AwardOffer } from '../src/domain/types'
 
 const TODAY = '2027-01-10'
 const offer = (change: Partial<AwardOffer> = {}): AwardOffer => ({
-  id: 'a', provider: 'manual', sourceName: 'Test', programName: 'ANA Mileage Club', origin: 'ORD', destination: 'HND',
+  id: 'a', sourceName: 'Test', programName: 'ANA Mileage Club', origin: 'ORD', destination: 'HND',
   departureDate: '2027-02-01', operatingCarrier: 'Example Air', flightNumber: 'EX1', departureAt: '2027-02-01T10:00',
-  arrivalAt: null, durationMinutes: null, stops: null, cabin: 'business', seats: 4, milesPerPassenger: 60_000,
+  arrivalAt: null, durationMinutes: null, stops: null, connections: null, aircraft: null, cabin: 'business', seats: 4, milesPerPassenger: 60_000,
   taxes: { amountMinor: 1000, currency: 'USD', scope: 'per_person' }, observedAt: null,
-  retrievedAt: '2027-01-10T00:00:00Z', bookingUrl: null, ...change,
+  importedAt: '2027-01-10T00:00:00Z', bookingUrl: null, ...change,
 })
 const run = (o: AwardOffer, prefs: Partial<Preferences> = {}, pax = 1) => evaluate(o, pax, { ...DEFAULT_PREFS, ...prefs }, TODAY)
 
@@ -54,6 +54,11 @@ describe('sorting, filtering, grouping', () => {
     expect(applyFilters(items, NO_FILTERS)).toHaveLength(2)
     expect(ids(applyFilters(items, { ...NO_FILTERS, transferableOnly: true }))).toEqual(['a'])
     expect(ids(applyFilters(items, { ...NO_FILTERS, affordableOnly: true }))).toEqual(['a'])
+  })
+  it('filters by several airlines and by nonstop', () => {
+    const items = [offer({ id: 'a', stops: 0 }), offer({ id: 'b', operatingCarrier: 'B', stops: 1 }), offer({ id: 'c', operatingCarrier: 'C' }), offer({ id: 'd', operatingCarrier: null })].map((o) => run(o))
+    expect(ids(applyFilters(items, { ...NO_FILTERS, airlines: ['B', 'C'] }))).toEqual(['b', 'c'])
+    expect(ids(applyFilters(items, { ...NO_FILTERS, nonstopOnly: true }))).toEqual(['a'])
   })
   it('groups only when the flight identity is complete', () => {
     const items = [

@@ -15,13 +15,17 @@ export type SearchQuery = {
   endDate: string
   cabin: Cabin | 'any'
   passengers: number
+  /** Empty lists mean no restriction. */
+  airlines: string[]
+  programs: string[]
+  amexOnly: boolean
+  nonstop: boolean
 }
 
 export type Taxes = { amountMinor: number; currency: string; scope: 'per_person' | 'total' | 'unknown' }
 
 export type AwardOffer = {
   id: string
-  provider: 'mock' | 'manual'
   sourceName: string
   programName: string
   origin: string
@@ -34,21 +38,20 @@ export type AwardOffer = {
   arrivalAt: string | null
   durationMinutes: number | null
   stops: number | null
+  /** Connection airports and aircraft, as the source wrote them. */
+  connections: string | null
+  aircraft: string | null
   cabin: Cabin
   seats: number | null
   milesPerPassenger: number | null
   taxes: Taxes | null
   observedAt: string | null
-  retrievedAt: string
+  importedAt: string
   bookingUrl: string | null
 }
 
-export type SearchResult = {
+export type ImportResult = {
   offers: AwardOffer[]
-  retrievedAt: string
+  importedAt: string
   warnings: string[]
-}
-
-export interface AwardProvider {
-  search(query: SearchQuery, signal?: AbortSignal): Promise<SearchResult>
 }

@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { formatTimestamp } from '../domain/dates'
 import { formatMoney } from '../domain/money'
+import type { Transfer } from '../points/convert'
 import { PARTNER_DATA } from '../points/partners'
 import { centsPerPoint, totalTaxesMinor } from '../points/value'
-import type { Transfer } from '../points/convert'
 import type { Evaluated } from '../results'
 
 const n = (value: number) => value.toLocaleString('en-US')
@@ -16,6 +16,36 @@ function feesLabel({ offer }: Evaluated): string {
   return `${formatMoney(amountMinor, currency)}${suffix}`
 }
 
+/** One way to book, in brief. Shared by the result card and the details view. */
+export function OptionSummary({ item, passengers }: { item: Evaluated; passengers: number }) {
+  const { offer, partner, cost, seatCheck } = item
+  const seats = offer.seats === null ? 'seats unknown' : `${offer.seats} seat${offer.seats === 1 ? '' : 's'}`
+  return (
+    <span className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-0.5 text-left">
+      <span className="font-medium">{offer.programName}</span>
+      <span className="text-right text-2xl font-bold tracking-tight text-accent tabular-nums">{cost ? points(cost.incremental) : '—'}</span>
+      <span className="text-sm text-muted">
+        {offer.milesPerPassenger === null ? 'Miles unknown' : `${n(offer.milesPerPassenger)} miles${passengers > 1 ? ' each' : ''}`}
+        {' + '}{feesLabel(item)}{' · '}{seats}
+      </span>
+      <span className="self-start text-right text-sm text-muted">
+        {cost ? 'Amex points' : partner ? 'price unknown' : 'no Amex transfer'}
+      </span>
+      {partner?.via && <span className="col-span-2 text-sm text-muted">Transfer through {partner.via}</span>}
+      {cost && cost.exciseFeeMinor > 0 && (
+        <span className="col-span-2 text-sm text-muted">Plus {formatMoney(cost.exciseFeeMinor, 'USD')} Amex transfer fee</span>
+      )}
+      {seatCheck === 'too_few' && <span className="col-span-2 text-sm font-medium text-bad">Not enough seats for {passengers}</span>}
+      {seatCheck === 'unknown' && passengers > 1 && (
+        <span className="col-span-2 text-sm font-medium text-warn">May not have {passengers} seats</span>
+      )}
+      {cost?.shortfall != null && cost.shortfall > 0 && (
+        <span className="col-span-2 text-sm text-warn">{n(cost.shortfall)} more than your balance</span>
+      )}
+    </span>
+  )
+}
+
 function Line({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex justify-between gap-4 border-b border-line py-1.5">
@@ -25,50 +55,34 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-export function OptionRow({ item, passengers }: { item: Evaluated; passengers: number }) {
-  const { offer, partner, cost, totalMiles, existingMiles, bonusBps, seatCheck } = item
+export function OptionDetails({ item, passengers, open }: { item: Evaluated; passengers: number; open: boolean }) {
+  const { offer, partner, cost, totalMiles, existingMiles, bonusBps } = item
   const [cash, setCash] = useState('')
-  const seats = offer.seats === null ? 'seats unknown' : `${offer.seats} seat${offer.seats === 1 ? '' : 's'}`
   const cashFare = Number(cash)
-  const value = cash && Number.isFinite(cashFare) && cashFare > 0
+  const value = cost && cash && Number.isFinite(cashFare) && cashFare > 0
     ? centsPerPoint({
         cashFareTotalMinor: Math.round(cashFare * 100), cashCurrency: 'USD',
-        taxes: offer.taxes, passengers, grossAmexPoints: cost?.gross.amexPoints ?? null,
+        taxes: offer.taxes, passengers, grossAmexPoints: cost.gross.amexPoints, transferFeeMinor: cost.grossExciseFeeMinor,
       })
     : null
   const taxTotal = totalTaxesMinor(offer.taxes, passengers)
 
   return (
-    <li className="border-t border-line">
-      <details className="group">
-        <summary className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-0.5 px-4 py-3 hover:bg-tint">
-          <span className="font-medium">{offer.programName}</span>
-          <span className="text-right text-xl font-bold tabular-nums">
-            {cost ? points(cost.incremental) : '—'}
-          </span>
-          <span className="text-sm text-muted">
-            {offer.milesPerPassenger === null ? 'Miles unknown' : `${n(offer.milesPerPassenger)} miles${passengers > 1 ? ' each' : ''}`}
-            {' + '}{feesLabel(item)}{' · '}{seats}
-          </span>
-          <span className="self-start text-right text-sm text-muted">
-            {cost ? 'Amex points' : partner ? 'price unknown' : 'no Amex transfer'}
-          </span>
-          {seatCheck === 'too_few' && <span className="col-span-2 text-sm font-medium text-bad">Not enough seats for {passengers}</span>}
-          {seatCheck === 'unknown' && passengers > 1 && (
-            <span className="col-span-2 text-sm font-medium text-warn">May not have {passengers} seats</span>
-          )}
-          {cost?.shortfall != null && cost.shortfall > 0 && (
-            <span className="col-span-2 text-sm text-warn">{n(cost.shortfall)} more than your balance</span>
-          )}
-          <span className="col-span-2 text-sm text-accent underline underline-offset-2">
-            <span className="group-open:hidden">Show the math</span><span className="hidden group-open:inline">Hide the math</span>
+    <li className="border-t border-line first:border-t-0">
+      <details open={open} className="group">
+        <summary className="block list-none px-4 py-3 hover:bg-tint">
+          <OptionSummary item={item} passengers={passengers} />
+          <span className="mt-1 flex items-center gap-1 text-sm font-medium text-accent">
+            How the points add up
+            <svg viewBox="0 0 12 12" className="size-3 group-open:rotate-180" aria-hidden="true">
+              <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           </span>
         </summary>
 
         <div className="space-y-4 bg-page px-4 py-4 text-sm">
-          {offer.provider === 'mock' && <p className="note">DEMO: this flight and price are made up.</p>}
           {!partner && (
-            <p>Amex has no direct transfer to {offer.programName} on our list, so there is no Amex price. You would need miles there already.</p>
+            <p>Amex has no transfer to {offer.programName} on our list, so there is no Amex price. You would need miles there already.</p>
           )}
           <dl>
             {totalMiles !== null && <Line label={`Miles for ${passengers}`}>{n(totalMiles)}</Line>}
@@ -80,22 +94,25 @@ export function OptionRow({ item, passengers }: { item: Evaluated; passengers: n
                 {bonusBps > 0 && <Line label={`Full price with your ${bonusBps / 100}% bonus`}>{points(cost.gross)}</Line>}
                 {bonusBps > 0 && <Line label="To transfer without the bonus">{points(cost.incrementalBase)}</Line>}
                 <Line label="Amex points to transfer">{points(cost.incremental)}</Line>
+                {partner.exciseFee && <Line label="Amex transfer fee (US airlines)">{formatMoney(cost.exciseFeeMinor, 'USD')}</Line>}
               </>
             )}
             <Line label={`Taxes and fees for ${passengers}`}>
               {offer.taxes && taxTotal !== null ? formatMoney(taxTotal, offer.taxes.currency) : 'Unknown'}
             </Line>
             <Line label="Seats last seen">{offer.observedAt ? formatTimestamp(offer.observedAt) : 'Unknown'}</Line>
-            <Line label={offer.provider === 'mock' ? 'Generated' : 'Imported'}>{formatTimestamp(offer.retrievedAt)}</Line>
+            <Line label="Imported">{formatTimestamp(offer.importedAt)}</Line>
           </dl>
           {cost && partner && (
             <div className="space-y-1 text-muted">
+              {partner.note && <p className="text-ink">{partner.note}</p>}
               <p>
-                Rounded up to Amex’s {n(partner.increment ?? 1)}-point steps. Rate checked {PARTNER_DATA.verifiedDate} on{' '}
-                <a href={PARTNER_DATA.sourceUrl} target="_blank" rel="noreferrer">Amex’s site</a>.
+                Rounded up to {n(partner.increment ?? 1)}-point steps. Rates checked {PARTNER_DATA.verifiedDate} with{' '}
+                {PARTNER_DATA.sources.map((s, i) => (
+                  <span key={s.url}>{i > 0 && ' and '}<a href={s.url} target="_blank" rel="noreferrer">{s.name}</a></span>
+                ))}.
                 {bonusBps > 0 && ' You entered the bonus yourself, so confirm it with Amex.'}
               </p>
-              {partner.exciseFeeMayApply && <p>Amex may also charge a fee to offset US excise tax on this transfer. The amount is not included.</p>}
               {cost.incremental.exceedsMax && <p className="text-bad">This is above the most you can transfer to this program.</p>}
             </div>
           )}
@@ -109,15 +126,12 @@ export function OptionRow({ item, passengers }: { item: Evaluated; passengers: n
               {value && (
                 <p className="mt-2" role="status">
                   {'cents' in value
-                    ? <>Worth <strong>{value.cents.toFixed(2)}¢ per Amex point</strong>, after award fees.</>
-                    : <>Can’t work out a value: {value.unavailable.toLowerCase().replace('amex', 'Amex')}.</>}
+                    ? <>Worth <strong>{value.cents.toFixed(2)}¢ per Amex point</strong>, after fees.</>
+                    : <>Can’t work out a value: {value.unavailable}.</>}
                 </p>
               )}
             </div>
           )}
-          <p className="note">
-            Transfers are final. Before you move points, check with the airline that the seat is still there, and with Amex that the rate is right.
-          </p>
           {offer.bookingUrl && (
             <p>
               <a href={offer.bookingUrl} target="_blank" rel="noreferrer">Open link from your import</a>{' '}

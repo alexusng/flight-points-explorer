@@ -4,21 +4,21 @@ A personal, installable web app that shows what an award flight costs in US Amex
 
 ## How it gets flight data
 
-The app does not search airlines itself.
+The app does not search airlines itself. You bring the results:
 
-- **Demo** makes up flights so you can try the app. They are always labeled DEMO.
-- **My results** shows results you import:
-  1. Fill in the search and press **Copy search prompt**.
-  2. Paste it into an AI assistant that has the [Seats.aero connector](https://seats.aero/mcp). No Seats.aero account is needed for departures in the next 60 days.
-  3. Paste the reply back into the app.
+1. Enter a trip. **More options** narrows it to certain airlines, programs or nonstop flights.
+2. Press **Copy and open Claude** or **Copy and open ChatGPT**, and paste the prompt. The assistant needs the [Seats.aero connector](https://seats.aero/mcp). No Seats.aero account is needed for departures in the next 60 days.
+3. Copy the whole reply and press **Paste reply** in the app.
+
+If the list looks short, use **Get more results** at the bottom, or start a new search and tick **Add to my current results**.
 
 The assistant can make mistakes, and Seats.aero data is cached. Check the seat with the airline before you transfer points.
 
-The import format is in [`public/example-awards.json`](public/example-awards.json) and enforced in `src/providers/manual.ts`. Use `null` for anything unknown.
+To write a file by hand, follow [`public/example-awards.json`](public/example-awards.json). Assistants use a shorter row format, defined in `src/import/prompt.ts`. Both are checked in `src/import/parse.ts`. Use `null` for anything unknown.
 
 ### Why the app does not call Seats.aero directly
 
-[Its docs](https://developers.seats.aero/reference/mcp-overview) say the MCP server is for AI apps and assistants, and send other apps to its OAuth or API route. Both of those need a paid Pro account and a secret key, which a static site cannot keep. To add a direct source later, implement `AwardProvider` in `src/domain/types.ts`; a source that needs a key also needs a small server.
+[Its docs](https://developers.seats.aero/reference/mcp-overview) say the MCP server is for AI apps and assistants, and send other apps to its OAuth or API route. Both of those need a paid Pro account and a secret key, which a static site cannot keep. A direct source that needs a key would also need a small server.
 
 ## Run it
 
@@ -33,7 +33,7 @@ Checks: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, then `
 
 ## Deploy to GitHub Pages
 
-On GitHub's Free plan, Pages needs a **public** repository. The code and demo data are public. Your balances and imports are not in either: they stay in your browser.
+On GitHub's Free plan, Pages needs a **public** repository. The code is public. Your balances and imports are not in it: they stay in your browser.
 
 1. On your personal GitHub account, create an empty public repository named `flight-points-explorer`.
 2. In that repository, open Settings → Pages and set Source to **GitHub Actions**.
@@ -68,12 +68,13 @@ To roll back, run `git revert HEAD` and push.
 
 ## Points math
 
-Ratios, the 1,000-point minimum and the 1,000-point steps come from [Amex's article](https://www.americanexpress.com/en-us/credit-cards/credit-intel/transfer-amex-points-to-airline-partners/), checked 2026-12-26. They live in `src/points/amex-us-partners.json`; update `verifiedDate` when you recheck them.
+Rates live in `src/points/amex-us-partners.json`, checked 2026-12-26 against [Amex's article](https://www.americanexpress.com/en-us/credit-cards/credit-intel/transfer-amex-points-to-airline-partners/), [Frequent Miler](https://frequentmiler.com/amex-transfer-partners/) and other guides. Amex's own transfer screen needs a login, so confirm there before you transfer. Update `verifiedDate` when you recheck.
 
-- Results round up to the next step.
-- The Delta and JetBlue excise tax fee is mentioned but not calculated, because the article gives no amount.
-- The article gives no transfer maximums or per-program exceptions.
-- Programs not on the list show no Amex price. The app never guesses indirect transfers.
+- Iberia is set to 1:1. Amex's article says 1:0.8, but every other source checked says 1:1.
+- Steps and minimums are 1,000 points, or 250 for JetBlue. Results round up to the next step.
+- Delta and JetBlue transfers add Amex's fee of $0.0006 per point, up to $99.
+- Finnair Plus is reached through British Airways, [at 1:1](https://www.finnair.com/us-en/finnair-plus/buy--transfer-or-exchange-avios/transfer-avios-between-loyalty-programmes).
+- Programs not on the list show no Amex price. No other indirect transfers are assumed.
 
 ## Not included
 

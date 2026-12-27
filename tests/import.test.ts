@@ -1,17 +1,16 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { addDays, todayLocal } from '../src/domain/dates'
 import { validateSearch } from '../src/domain/search'
 import type { SearchQuery } from '../src/domain/types'
-import { MAX_IMPORT_CHARS, parseImport } from '../src/providers/manual'
-import { mockProvider } from '../src/providers/mock'
-import { buildPrompt, EXAMPLE_IMPORT } from '../src/providers/prompt'
+import { MAX_IMPORT_CHARS, mergeImports, parseImport } from '../src/import/parse'
+import { buildPrompt, COLUMNS, EXAMPLE_IMPORT, FOLLOW_UP_PROMPT } from '../src/import/prompt'
 
 const TODAY = '2027-01-10'
 const NOW = new Date(2027, 0, 10, 12)
 const query: SearchQuery = {
   origin: 'ORD', destination: 'HND', startDate: '2027-01-12', endDate: '2027-02-10', cabin: 'any', passengers: 1,
+  airlines: [], programs: [], amexOnly: false, nonstop: false,
 }
-afterEach(() => vi.unstubAllGlobals())
 
 describe('validateSearch', () => {
   it('normalizes codes and accepts both ends of the range', () => {
@@ -32,33 +31,13 @@ describe('validateSearch', () => {
   })
 })
 
-describe('mock provider', () => {
-  const strip = (r: Awaited<ReturnType<typeof mockProvider.search>>) =>
-    r.offers.map((o) => ({ ...o, observedAt: null, retrievedAt: null }))
-  it('is deterministic, query-dependent and never uses the network', async () => {
-    const fetch = vi.fn(); vi.stubGlobal('fetch', fetch)
-    const [a, b, other, first] = await Promise.all([
-      mockProvider.search(query), mockProvider.search(query),
-      mockProvider.search({ ...query, destination: 'LHR' }), mockProvider.search({ ...query, cabin: 'first' })])
-    expect(a.offers.length).toBeGreaterThan(5)
-    expect(strip(a)).toEqual(strip(b))
-    expect(other.offers.map((o) => o.milesPerPassenger)).not.toEqual(a.offers.map((o) => o.milesPerPassenger))
-    expect(first.offers.every((o) => o.cabin === 'first')).toBe(true)
-    expect(a.offers.every((o) => o.departureDate >= query.startDate && o.departureDate <= query.endDate)).toBe(true)
-    expect(fetch).not.toHaveBeenCalled()
-  })
-  it('honors cancellation', async () => {
-    await expect(mockProvider.search(query, AbortSignal.abort())).rejects.toThrow()
-  })
-})
-
 describe('parseImport', () => {
   const file = (change: object = {}, count = 1) =>
     JSON.stringify({ ...EXAMPLE_IMPORT, offers: Array(count).fill({ ...EXAMPLE_IMPORT.offers[0], ...change }) })
   const ok = (text: string) => { const r = parseImport(text, NOW); if (!r.ok) throw new Error(r.errors.join()); return r.result }
 
   it('accepts the documented example, also inside a chat reply', () => {
-    expect(ok(file()).offers[0]).toMatchObject({ provider: 'manual', sourceName: 'Seats.aero', observedAt: '2027-01-15T14:30:00Z',
+    expect(ok(file()).offers[0]).toMatchObject({ sourceName: 'Seats.aero', observedAt: '2027-01-15T14:30:00Z',
       taxes: { amountMinor: 5830, currency: 'USD' } })
     expect(ok('Here you go:\n```json\n' + file() + '\n```\nEnjoy {trip}!').offers).toHaveLength(1)
   })
@@ -76,11 +55,11 @@ describe('parseImport', () => {
     expect(r.warnings).toHaveLength(2)
   })
   it.each([
-    ['prose', 'no results today'], ['broken JSON', '{"version": 1,'], ['wrong version', '{"version":2,"source":"x","offers":[]}'],
+    ['the prompt itself', buildPrompt(query)], ['the follow-up itself', FOLLOW_UP_PROMPT], ['prose', 'no results today'], ['broken JSON', '{"version": 1,'], ['wrong version', '{"version":2,"source":"x","offers":[]}'],
     ['missing miles', file({ milesPerPassenger: undefined })], ['text miles', file({ milesPerPassenger: '75k' })],
     ['negative miles', file({ milesPerPassenger: -5 })], ['impossible date', file({ departureDate: '2027-02-30' })],
     ['script link', file({ bookingUrl: 'javascript:alert(1)' })], ['http link', file({ bookingUrl: 'http://example.com' })],
-    ['bad currency', file({ taxes: { amount: 5, currency: '$', scope: 'total' } })], ['too many', file({}, 501)],
+    ['bad currency', file({ taxes: { amount: 5, currency: '$', scope: 'total' } })], ['too many', file({}, 1001)],
     ['oversized', ' '.repeat(MAX_IMPORT_CHARS + 1)],
   ])('rejects %s with a message', (_n, text) => {
     const r = parseImport(text, NOW)
@@ -90,5 +69,47 @@ describe('parseImport', () => {
     const prompt = buildPrompt(query)
     expect(prompt).toContain('from ORD to HND, departing 2027-01-12 through 2027-02-10')
     expect(ok(prompt.slice(prompt.indexOf('{'), prompt.indexOf('\n\nRules'))).offers).toHaveLength(1)
+  })
+})
+
+describe('compact rows', () => {
+  const example = (() => { const p = buildPrompt(query); return p.slice(p.indexOf('{"version"'), p.indexOf('\n\nRules')) })()
+  const row = (JSON.parse(example) as { rows: unknown[][] }).rows[0]!
+  const reply = (...rows: unknown[][]) => JSON.stringify({ version: 2, source: 'Seats.aero', columns: COLUMNS, rows })
+  const ok = (text: string) => { const r = parseImport(text, NOW); if (!r.ok) throw new Error(r.errors.join()); return r.result }
+  const change = (name: (typeof COLUMNS)[number], value: unknown) => row.map((v, i) => (COLUMNS[i] === name ? value : v))
+
+  it('reads the same values as the named format', () =>
+    expect(ok(example).offers).toEqual(ok(JSON.stringify(EXAMPLE_IMPORT)).offers))
+  it('keeps complete rows from a reply that was cut off', () => {
+    const full = '```json\n' + reply(row, change('flightNumber', 'EX12'), change('flightNumber', 'EX13'))
+    const r = ok(full.slice(0, full.lastIndexOf('EX13')))
+    expect(r.offers.map((o) => o.flightNumber)).toEqual(['EX11', 'EX12'])
+    expect(r.warnings[0]).toContain('cut off')
+  })
+  it.each([
+    ['a short row', reply(row.slice(1))], ['shifted values', reply([...row.slice(1), null])],
+    ['an unknown column', reply(row).replace('"seats"', '"__proto__"')], ['cut off before any row', reply(row).slice(0, 420)],
+  ])('rejects %s', (_n, text) => expect(parseImport(text, NOW).ok).toBe(false))
+  it('treats a tax without a currency as unknown', () =>
+    expect(ok(reply(change('taxCurrency', null))).offers[0]?.taxes).toBeNull())
+  it('merges batches, skipping repeats and keeping ids unique', () => {
+    const first = ok(reply(row, change('flightNumber', 'EX12')))
+    const second = ok(reply(change('observedAt', '2027-01-16T00:00:00Z'), change('flightNumber', 'EX13')))
+    const merged = mergeImports([mergeImports([first]), second])
+    expect(merged.offers.map((o) => o.flightNumber).sort()).toEqual(['EX11', 'EX12', 'EX13'])
+    expect(merged.offers.find((o) => o.flightNumber === 'EX11')?.observedAt).toBe('2027-01-16T00:00:00Z')
+    expect(new Set(merged.offers.map((o) => o.id)).size).toBe(3)
+  })
+})
+
+describe('prompt limits', () => {
+  it('states only the limits that were chosen', () => {
+    expect(buildPrompt(query)).not.toContain('Limits')
+    const p = buildPrompt({ ...query, airlines: ['ANA', 'United Airlines'], nonstop: true, amexOnly: true })
+    expect(p).toContain('operated by: ANA, United Airlines.')
+    expect(p).toContain('Only nonstop flights.')
+    expect(p).toContain('Virgin Atlantic Flying Club')
+    expect(buildPrompt({ ...query, amexOnly: true, programs: ['Delta SkyMiles'] })).toContain('programs: Delta SkyMiles.')
   })
 })

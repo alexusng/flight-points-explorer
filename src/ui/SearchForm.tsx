@@ -1,21 +1,26 @@
 import type { ReactNode } from 'react'
-import { AIRPORTS } from '../domain/airports'
+import { AIRLINES } from '../domain/airlines'
+import { AIRPORTS, airportName } from '../domain/airports'
 import { addDays, todayLocal } from '../domain/dates'
 import { HORIZON_DAYS, MAX_PASSENGERS, type FieldErrors } from '../domain/search'
 import { CABIN_LABELS, CABINS, type SearchQuery } from '../domain/types'
+import { PARTNERS } from '../points/partners'
+import { Check, Picker } from './Picker'
 
 type Props = {
   query: SearchQuery
   errors: FieldErrors
   onChange: (query: SearchQuery) => void
   onSubmit: () => void
-  children: ReactNode
 }
 
-export function SearchForm({ query, errors, onChange, onSubmit, children }: Props) {
+const PROGRAMS = PARTNERS.map((p) => p.name)
+
+export function SearchForm({ query, errors, onChange, onSubmit }: Props) {
   const today = todayLocal()
   const last = addDays(today, HORIZON_DAYS)
   const update = (change: Partial<SearchQuery>) => onChange({ ...query, ...change })
+  const active = Number(query.airlines.length > 0) + Number(query.programs.length > 0 || query.amexOnly) + Number(query.nonstop)
   const control = (name: keyof SearchQuery) => ({
     id: name,
     className: 'field',
@@ -29,32 +34,45 @@ export function SearchForm({ query, errors, onChange, onSubmit, children }: Prop
       {errors[name] && <p id={`${name}-error`} className="mt-1 text-sm text-bad">{errors[name]}</p>}
     </div>
   )
-  const airport = (name: 'origin' | 'destination') => (
-    <input
-      {...control(name)}
-      value={query[name]}
-      list="airports"
-      placeholder="ABC"
-      autoComplete="off"
-      autoCapitalize="characters"
-      spellCheck={false}
-      maxLength={3}
-      onChange={(e) => update({ [name]: e.target.value.toUpperCase() })}
-    />
+  const airport = (name: 'origin' | 'destination', label: string) => (
+    <div className="min-w-0">
+      {field(name, label,
+        <input
+          {...control(name)}
+          className="field h-14 text-2xl font-bold tracking-wide placeholder:font-normal placeholder:text-muted/60"
+          value={query[name]}
+          list="airports"
+          placeholder="Code"
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          maxLength={3}
+          onChange={(e) => update({ [name]: e.target.value.toUpperCase() })}
+        />)}
+      {!errors[name] && <p className="mt-1 h-5 truncate text-sm text-muted">{airportName(query[name])}</p>}
+    </div>
   )
 
   return (
     <form
       noValidate
-      className="panel"
+      aria-label="Trip"
       onSubmit={(e) => {
         e.preventDefault()
         onSubmit()
       }}
     >
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-        {field('origin', 'From', airport('origin'))}
-        {field('destination', 'To', airport('destination'))}
+      <div className="grid grid-cols-[1fr_auto_1fr] gap-2">
+        {airport('origin', 'From')}
+        <button type="button" aria-label="Swap airports" className="btn mt-7.5 size-11 px-0"
+          onClick={() => update({ origin: query.destination, destination: query.origin })}>
+          <svg viewBox="0 0 20 20" className="size-5" aria-hidden="true">
+            <path d="M3 7h13l-4-4M17 13H4l4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+        {airport('destination', 'To')}
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {field('startDate', 'Earliest departure',
           <input {...control('startDate')} type="date" min={today} max={last} value={query.startDate}
             onChange={(e) => update({ startDate: e.target.value })} />)}
@@ -76,10 +94,21 @@ export function SearchForm({ query, errors, onChange, onSubmit, children }: Prop
       <datalist id="airports">
         {AIRPORTS.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
       </datalist>
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        {children}
-        <p className="text-sm text-muted">One way, up to {HORIZON_DAYS} days from today on this device.</p>
-      </div>
+      <details className="mt-3">
+        <summary className="py-2 text-sm font-medium text-accent">More options{active > 0 && ` (${active} on)`}</summary>
+        <div className="grid gap-3 pt-1 sm:grid-cols-2">
+          <Picker label="Airlines" any="Any airline" options={AIRLINES} chosen={query.airlines} onChange={(airlines) => update({ airlines })} />
+          <Picker label="Book with" any="Any program" options={PROGRAMS} chosen={query.programs} onChange={(programs) => update({ programs })} />
+        </div>
+        <div className="flex flex-wrap gap-x-6 pt-1">
+          <Check label="Nonstop only" checked={query.nonstop} onChange={(nonstop) => update({ nonstop })} />
+          {!query.programs.length && (
+            <Check label="Amex partners only" checked={query.amexOnly} onChange={(amexOnly) => update({ amexOnly })} />
+          )}
+        </div>
+      </details>
+      <p className="mt-2 text-sm text-muted">One way, leaving within {HORIZON_DAYS} days of today.</p>
+      <button type="submit" hidden />
     </form>
   )
 }

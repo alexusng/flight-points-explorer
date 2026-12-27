@@ -17,6 +17,8 @@
       "arrivalAt": "2027-02-11T16:20",
       "durationMinutes": 825,
       "stops": 0,
+      "connections": null,
+      "aircraft": "Boeing 787-9",
       "taxes": {
         "amount": 58.3,
         "currency": "USD",
