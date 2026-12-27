@@ -179,6 +179,52 @@ test('says when only one direction came back', async ({ page }) => {
   await expect(page.getByLabel('Search prompt')).not.toHaveValue(/Search that direction now/)
 })
 
+test('finds trips through a hub and keeps the halves out of the flight list', async ({ page }, info) => {
+  await page.getByLabel('To', { exact: true }).fill('SGN')
+  await page.getByLabel('Trip dates').fill(`${inWords(20)} - ${inWords(30)}`)
+  await importText(page, file(offer({ destination: 'SGN', programName: 'United MileagePlus' })))
+  await page.getByText('Try nearby hubs', { exact: true }).click()
+  const panel = page.getByRole('region', { name: 'Try nearby hubs' })
+  await expect(panel.getByRole('button', { name: 'Remove Hong Kong (HKG)' })).toBeVisible()
+  await noSidewaysScroll(page)
+  await panel.getByRole('button', { name: 'Just copy' }).click()
+  await expect(panel.getByLabel('Search prompt')).toHaveValue(/1\. ORD to HKG, departing/)
+  await page.screenshot({ path: `test-results/hub-ask-${info.project.name}.png`, fullPage: true })
+  await panel.getByText('Type it in or use a file').click()
+  const at = (days: number, time: string) => ({ departureDate: inDays(days), departureAt: `${inDays(days)}T${time}` })
+  await panel.getByLabel(/Assistant’s reply/).fill(file(
+    offer({ destination: 'HKG', flightNumber: 'CX1', milesPerPassenger: 38000, ...at(20, '10:00'), arrivalAt: `${inDays(21)}T15:00` }),
+    offer({ origin: 'HKG', destination: 'SGN', flightNumber: 'VN1', milesPerPassenger: 9000, ...at(21, '20:00') }),
+    offer({ origin: 'HKG', destination: 'SGN', flightNumber: 'VN2', milesPerPassenger: 5000, ...at(21, '16:00') }),
+    offer({ origin: 'SGN', destination: 'HKG', flightNumber: 'VN3', milesPerPassenger: 9000, ...at(30, '08:00'), arrivalAt: `${inDays(30)}T12:00` }),
+    offer({ origin: 'HKG', destination: 'ORD', flightNumber: 'CX2', milesPerPassenger: 40000, ...at(30, '18:00') })))
+  await panel.getByRole('button', { name: 'Import', exact: true }).click()
+  const hubs = page.getByRole('region', { name: /through a hub/i })
+  await expect(hubs).toContainText('5h 0m between flights')
+  await expect(hubs).toContainText('47,000')
+  await expect(hubs).toContainText('Cheapest both ways: 96,000 Amex points + $400.00')
+  await expect(hubs).not.toContainText('VN2')
+  await expect(page.locator('#results-title')).toHaveText('1 flight for 1 traveler')
+  await noSidewaysScroll(page)
+  await page.screenshot({ path: `test-results/hub-trips-${info.project.name}.png`, fullPage: true })
+  await hubs.getByRole('button', { name: /HKG → SGN/ }).click()
+  await expect(page.getByRole('dialog')).toContainText('VN1')
+  await page.getByRole('button', { name: 'Close' }).click()
+  await page.reload()
+  await expect(hubs).toContainText('47,000')
+})
+
+test('starts with hubs when a route has no flights of its own', async ({ page }) => {
+  await page.getByLabel('To', { exact: true }).fill('HAN')
+  await page.getByText('Few results or one airline? Try nearby hubs').click()
+  await page.getByRole('region', { name: 'Try nearby hubs' }).getByRole('button', { name: 'Just copy' }).click()
+  await importText(page, file(
+    offer({ destination: 'HKG', arrivalAt: `${inDays(21)}T15:00` }),
+    offer({ origin: 'HKG', destination: 'HAN', flightNumber: 'VN1', departureDate: inDays(21), departureAt: `${inDays(21)}T20:00` })))
+  await expect(page.locator('#results-title')).toHaveText('1 trip through a hub for 1 traveler')
+  await expect(page.getByText('flights came back')).toHaveCount(0)
+})
+
 test.describe('on an iPhone', () => {
   test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' })
   test('opens the ChatGPT app with the prompt filled in', async ({ page, context }) => {

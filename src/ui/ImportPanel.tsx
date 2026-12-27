@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { ImportResult } from '../domain/types'
 import { MAX_IMPORT_CHARS, parseImport } from '../import/parse'
 import { ConnectorSetup } from './ConnectorSetup'
@@ -9,6 +9,7 @@ export function ImportPanel({ ready, followUp = false, onImport }: {
   followUp?: boolean
   onImport: (result: ImportResult, text: string) => void
 }) {
+  const textId = useId()
   const [text, setText] = useState('')
   const [errors, setErrors] = useState<string[]>([])
   const [checkConnector, setCheckConnector] = useState(false)
@@ -51,8 +52,8 @@ export function ImportPanel({ ready, followUp = false, onImport }: {
       )}
       <details className="mt-2" open={byHand} onToggle={(e) => setByHand(e.currentTarget.open)}>
         <summary className="py-2 text-sm font-medium text-accent">Type it in or use a file</summary>
-        <label className="label mt-1" htmlFor="import-text">Assistant’s reply or your own JSON</label>
-        <textarea id="import-text" className="field font-mono text-sm" rows={6} value={text}
+        <label className="label mt-1" htmlFor={textId}>Assistant’s reply or your own JSON</label>
+        <textarea id={textId} className="field font-mono text-sm" rows={6} value={text}
           onChange={(e) => setText(e.target.value)} />
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <button type="button" className="btn" disabled={!text.trim()} onClick={() => submit(text)}>Import</button>

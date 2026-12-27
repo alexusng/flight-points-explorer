@@ -12,6 +12,8 @@ The app does not search airlines itself. You bring the results:
 
 If the list looks short, use **Get more results** at the bottom, or start a new search and tick **Add to my current results**.
 
+If only one airline covers your route, use **Try nearby hubs**. It asks for two separate tickets that meet at a hub, such as Chicago to Hong Kong and Hong Kong to Saigon, and shows trips with 3 to 24 hours between flights and their total price.
+
 Open a flight to add its cash price and save it to a trip. The app then says whether points are worth using, and compares saved flights side by side.
 
 The assistant only fetches and copies. Filtering, sorting, removing repeats, matching airline and program names, deal verdicts, transfer checklists and all points math happen in the app's own code.
@@ -73,6 +75,8 @@ To roll back, run `git revert HEAD` and push.
 ## Points math
 
 A round trip is priced as two one-way awards. If both use the same program, they count as one transfer, so rounding and miles you already have are only applied once.
+
+A trip through a hub is added up the same way, as separate awards. Suggested hubs are in `src/domain/hubs.ts`.
 
 Rates live in `src/points/amex-us-partners.json`, checked 2026-12-26 against [Amex's article](https://www.americanexpress.com/en-us/credit-cards/credit-intel/transfer-amex-points-to-airline-partners/), [Frequent Miler](https://frequentmiler.com/amex-transfer-partners/) and other guides. Amex's own transfer screen needs a login, so confirm there before you transfer. Update `verifiedDate` when you recheck.
 

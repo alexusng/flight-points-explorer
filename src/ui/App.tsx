@@ -4,6 +4,7 @@ import { validateSearch, type FieldErrors } from '../domain/search'
 import type { ImportResult, SearchQuery } from '../domain/types'
 import { loadDraft, newDraft, saveDraft, type Draft } from '../draft'
 import { EMPTY_LIBRARY, loadLibrary, refreshTrips, saveLibrary, type UpdateLibrary } from '../library'
+import { legOf, mergeSearches, type HubSearch } from '../hubTrips'
 import { mergeImports, parseImport } from '../import/parse'
 import { buildFollowUp, buildPrompt } from '../import/prompt'
 import { clearStoredData, DEFAULT_PREFS, IMPORT_KEY, LIBRARY_KEY, loadPrefs, savePrefs, type Preferences } from '../preferences'
@@ -12,6 +13,7 @@ import { missingDirections, routeFor, type Route } from '../roundTrip'
 import { AskButtons } from './AskButtons'
 import { ConnectorSetup } from './ConnectorSetup'
 import { FlightPath, Plane, TabIcon } from './icons'
+import { HubPanel } from './HubPanel'
 import { ImportPanel } from './ImportPanel'
 import { Results } from './Results'
 import { Check } from './Picker'
@@ -21,12 +23,12 @@ import { StorageWarning } from './StorageWarning'
 import { Trips } from './Trips'
 import { useUpdateReady } from './update'
 
-type Session = { imports: { text: string; at: string }[]; passengers: number; filters: Filters; route: Route | null }
+type Session = { imports: { text: string; at: string }[]; passengers: number; filters: Filters; route: Route | null; hubSearch: HubSearch | null; query?: SearchQuery }
 
 function restoreSession(): { result: ImportResult; session: Session } | null {
   try {
     const stored = JSON.parse(localStorage.getItem(IMPORT_KEY) ?? '') as Session
-    const session: Session = { ...stored, route: stored.route ?? null, filters: { ...NO_FILTERS, ...stored.filters } }
+    const session: Session = { ...stored, route: stored.route ?? null, hubSearch: stored.hubSearch ?? null, filters: { ...NO_FILTERS, ...stored.filters } }
     const results = session.imports.flatMap(({ text, at }) => {
       // Read as of now, so flights that have left since the import are flagged.
       const outcome = parseImport(text)
@@ -92,6 +94,7 @@ export function App() {
   const [errors, setErrors] = useState<FieldErrors>({})
   const [asked, setAsked] = useState(false)
   useTheme(prefs.theme)
+  const [hubsOpen, setHubsOpen] = useState(false)
   const { query, adding } = draft
   // A fresh start has no hash, so it returns to whichever of search and results was open last.
   const view = hash === '#settings' || hash === '#trips' ? hash
@@ -148,8 +151,9 @@ export function App() {
 
   const getFollowUp = () => {
     const route = saved?.session.route
-    if (!route) return buildFollowUp()
-    return buildFollowUp(missingDirections(saved.result.offers, route)
+    const whole = saved?.result.offers.filter((offer) => !legOf(offer, saved.session.hubSearch)) ?? []
+    if (!route || !whole.length) return buildFollowUp()
+    return buildFollowUp(missingDirections(whole, route)
       .map((d) => (d === 'out' ? route : { origin: route.destination, destination: route.origin })))
   }
 
@@ -160,17 +164,23 @@ export function App() {
 
   const showImport = (result: ImportResult, text: string, add: boolean, filters: Filters, route: Route | null) => {
     const entry = { text, at: result.importedAt }
+    const legs = result.offers.filter((offer) => legOf(offer, draft.hubSearch))
+    const before = add ? saved?.session.hubSearch ?? null : null
+    const hubSearch = draft.hubSearch && legs.length ? mergeSearches(before, draft.hubSearch) : before
+    // The hub search has its own cabin, which a filter from the first search would hide.
+    if (filters.cabin !== 'all' && legs.some((offer) => offer.cabin !== filters.cabin)) filters = { ...filters, cabin: 'all' }
     location.hash = '#results'
     // Rendered synchronously so the results heading exists before it is focused.
     flushSync(() => {
       if (add && saved) {
-        store(mergeImports([saved.result, result]), { ...saved.session, imports: [...saved.session.imports, entry], filters, route })
+        store(mergeImports([saved.result, result]), { ...saved.session, imports: [...saved.session.imports, entry], filters, route, hubSearch })
       } else {
-        store(mergeImports([result]), { imports: [entry], passengers: query.passengers, filters, route })
+        store(mergeImports([result]), { imports: [entry], passengers: query.passengers, filters, route, hubSearch, query })
       }
       if (library.trips.length) updateLibrary((current) => refreshTrips(current, result.offers))
       updateDraft({ searching: false, adding: false })
       setAsked(false)
+      setHubsOpen(false)
     })
     window.scrollTo(0, 0)
     document.getElementById('results-title')?.focus({ preventScroll: true })
@@ -256,13 +266,25 @@ export function App() {
                 storageFull={storageFull}
                 onLibrary={updateLibrary}
                 route={saved.session.route}
+                hubSearch={saved.session.hubSearch}
                 filters={saved.session.filters}
                 onFilters={(filters) => store(saved.result, { ...saved.session, filters })}
                 onPassengers={(passengers) => {
                   updateDraft({ query: { ...query, passengers } })
                   store(saved.result, { ...saved.session, passengers })
                 }}
-                more={
+                more={<>
+                  <details className="panel mt-4" open={hubsOpen} onToggle={(e) => setHubsOpen(e.currentTarget.open)}>
+                    <summary className="font-semibold">Try nearby hubs</summary>
+                    {hubsOpen && (
+                      <section aria-label="Try nearby hubs">
+                        <HubPanel query={{ ...(saved.session.query ?? query), passengers: saved.session.passengers }} onAsked={(hubSearch) => updateDraft({ hubSearch })} />
+                        <div className="mt-4">
+                          <ImportPanel ready={false} onImport={(result, text) => showImport(result, text, true, saved.session.filters, saved.session.route)} />
+                        </div>
+                      </section>
+                    )}
+                  </details>
                   <details className="panel mt-4">
                     <summary className="font-semibold">Get more results</summary>
                     <p className="mt-3 mb-3">
@@ -276,7 +298,7 @@ export function App() {
                       You can also start a new search for other dates, cabins or airlines, and add it to these.
                     </p>
                   </details>
-                }
+                </>}
               />
             </>
           ) : (
@@ -297,6 +319,18 @@ export function App() {
                   <div id="ask">
                     <AskButtons key={JSON.stringify(query)} getPrompt={getPrompt} openAssistant onAsked={() => setAsked(true)} />
                   </div>
+                  <details className="mt-3" open={hubsOpen} onToggle={(e) => setHubsOpen(e.currentTarget.open)}>
+                    <summary className="py-2 text-sm font-medium text-accent">Few results or one airline? Try nearby hubs</summary>
+                    {hubsOpen && (
+                      <section aria-label="Try nearby hubs">
+                        <HubPanel key={`${query.origin}${query.destination}${query.cabin}`} query={query}
+                          onAsked={(hubSearch) => {
+                            updateDraft({ hubSearch })
+                            setAsked(true)
+                          }} />
+                      </section>
+                    )}
+                  </details>
                 </Step>
                 <Step number={3} title="Compare the results">
                   {saved && (

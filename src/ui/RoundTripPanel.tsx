@@ -1,7 +1,10 @@
 import { formatDay, formatTime } from '../domain/dates'
 import { formatMoney } from '../domain/money'
-import type { TripPair } from '../roundTrip'
+import type { TripPair, TripTotal } from '../roundTrip'
 import type { Evaluated } from '../results'
+
+export const formatFees = (fees: TripTotal['fees']) =>
+  fees ? `+ ${fees.map((fee) => formatMoney(fee.amountMinor, fee.currency)).join(' + ') || 'no fees'}` : '+ fees unknown'
 
 function Leg({ label, item, picked, onOpen, onReset }: {
   label: string
@@ -58,7 +61,7 @@ export function RoundTripPanel({ pair, byOverall, passengers, picked, onOpen, on
           <span className="block text-4xl font-semibold tracking-tight tabular-nums">{total.amexPoints.toLocaleString('en-US')}</span>
           <span className="block text-sm text-muted">Amex points</span>
           <span className="block text-sm text-muted">
-            {total.fees ? `+ ${total.fees.map((fee) => formatMoney(fee.amountMinor, fee.currency)).join(' + ') || 'no fees'}` : '+ fees unknown'}
+            {formatFees(total.fees)}
           </span>
         </p>
       </div>

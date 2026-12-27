@@ -35,7 +35,7 @@ describe('round trips', () => {
   })
   const back = (change: Partial<AwardOffer> = {}) => offer({ id: 'b', origin: 'HND', destination: 'ORD', departureDate: '2027-01-20', ...change })
   const prefs = (change: Partial<Preferences> = {}): Preferences => ({ ...DEFAULT_PREFS, minCents: 1.5, ...change })
-  const total = (a: AwardOffer, b: AwardOffer, p = prefs(), pax = 1) => tripTotal(evaluate(a, pax, p, TODAY), evaluate(b, pax, p, TODAY), pax, p)
+  const total = (a: AwardOffer, b: AwardOffer, p = prefs(), pax = 1) => tripTotal([evaluate(a, pax, p, TODAY), evaluate(b, pax, p, TODAY)], pax, p)
   const best = (outs: AwardOffer[], backs: AwardOffer[], by: 'amex' | 'overall' = 'amex', p = prefs(), pax = 1) => {
     const pair = bestPair(outs.map((o) => evaluate(o, pax, p, TODAY)), backs.map((o) => evaluate(o, pax, p, TODAY)), by, pax, p)
     return pair && [pair.out.offer.id, pair.back.offer.id]

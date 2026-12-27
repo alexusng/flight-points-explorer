@@ -66,6 +66,10 @@ describe('Seats.aero program names', () => {
     ['qatar', 'Qatar Privilege Club', true], ['turkish', 'Turkish Miles & Smiles', true], ['singapore', 'Singapore KrisFlyer', true],
     ['ethiopian', 'Ethiopian ShebaMiles', true], ['saudia', 'Saudi AlFursan', true], ['finnair', 'Finnair Plus', true],
     ['lufthansa', 'Lufthansa Miles & More', false], ['frontier', 'Frontier Airlines', true], ['spirit', 'Spirit Airlines', false],
+    // The connector's own codes, which differ from the API's.
+    ['asiamiles', 'Cathay Pacific Asia Miles', true], ['british', 'British Airways Club', true], ['iberia', 'Iberia Club', true], ['jal', 'JAL Mileage Bank', true],
+    ['lifemiles', 'Avianca LifeMiles', true], ['copa', 'Copa ConnectMiles', true], ['eva', 'EVA Air Infinity MileageLands', false],
+    ['latam', 'LATAM Pass', false], ['livelo', 'Livelo', false], ['porter', 'Porter VIPorter', false],
   ])('reads %s and "%s" as the same program', (code, name, reachable) => {
     expect(programLabel(code)).toBe(programLabel(name))
     expect(programLabel(code)).not.toBe(code)

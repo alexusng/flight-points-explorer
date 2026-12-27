@@ -26,22 +26,23 @@ export type TripTotal = {
   overallMinor: number | null
 }
 
-/** Null when either flight has no Amex price. */
-export function tripTotal(out: Evaluated, back: Evaluated, passengers: number, prefs: Preferences): TripTotal | null {
-  if (!out.cost || !back.cost) return null
-  const { milesPerPassenger: outMiles } = out.offer
-  const { milesPerPassenger: backMiles } = back.offer
+/** Null when any flight has no Amex price. */
+export function tripTotal(flights: Evaluated[], passengers: number, prefs: Preferences): TripTotal | null {
   // One program means one transfer, so miles already held and rounding must only count once.
-  const costs = out.partner?.id === back.partner?.id && outMiles !== null && backMiles !== null
-    ? [evaluate({ ...out.offer, milesPerPassenger: outMiles + backMiles }, passengers, prefs).cost!]
-    : [out.cost, back.cost]
+  const transfers = new Map<string, AwardOffer>()
+  for (const { offer, partner, cost } of flights) {
+    if (!cost || !partner) return null
+    const miles = (transfers.get(partner.id)?.milesPerPassenger ?? 0) + offer.milesPerPassenger!
+    transfers.set(partner.id, { ...offer, milesPerPassenger: miles })
+  }
+  const costs = [...transfers.values()].map((offer) => evaluate(offer, passengers, prefs).cost!)
   const sum = (pick: (cost: NonNullable<Evaluated['cost']>) => number) => costs.reduce((total, cost) => total + pick(cost), 0)
   const amexPoints = sum((c) => c.incremental.amexPoints)
   const transferFee = sum((c) => c.exciseFeeMinor)
 
   const byCurrency = new Map<string, number>(transferFee ? [['USD', transferFee]] : [])
   let known = true
-  for (const { taxes } of [out.offer, back.offer]) {
+  for (const { offer: { taxes } } of flights) {
     const amount = totalTaxesMinor(taxes, passengers)
     if (!taxes || amount === null) known = false
     else byCurrency.set(taxes.currency, (byCurrency.get(taxes.currency) ?? 0) + amount)
@@ -59,7 +60,7 @@ export function tripTotal(out: Evaluated, back: Evaluated, passengers: number, p
 }
 
 /** Both times are local to the destination, so they can be compared directly. */
-function leavesAfterArrival(out: AwardOffer, back: AwardOffer): boolean {
+export function leavesAfterArrival(out: AwardOffer, back: AwardOffer): boolean {
   if (out.arrivalAt && back.departureAt) return back.departureAt > out.arrivalAt
   return back.departureDate >= out.departureDate
 }
@@ -88,7 +89,7 @@ export function bestPair(outs: Evaluated[], backs: Evaluated[], by: 'amex' | 'ov
   for (const out of outList) {
     for (const back of backList) {
       if (!leavesAfterArrival(out.offer, back.offer)) continue
-      const total = tripTotal(out, back, passengers, prefs)
+      const total = tripTotal([out, back], passengers, prefs)
       if (!total) continue
       const pair = { out, back, total }
       if (best) {

@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { saveKey } from '../domain/flight'
 import { MAX_PASSENGERS } from '../domain/search'
 import { CABIN_LABELS, CABINS, type ImportResult } from '../domain/types'
+import { bestHubRoundTrip, hubTrips, legOf, type HubSearch } from '../hubTrips'
 import type { Library, UpdateLibrary } from '../library'
 import type { Preferences } from '../preferences'
 import { bestPair, isReturn, missingDirections, type Route } from '../roundTrip'
@@ -9,6 +10,7 @@ import { applyFilters, carriers, evaluate, NO_FILTERS, pricesByDay, sortFlights,
 import { DayPrices } from './DayPrices'
 import { FlightCard } from './FlightCard'
 import { useFlightDialog } from './FlightDetails'
+import { HubTrips } from './HubTrips'
 import { Check, Picker } from './Picker'
 import { RoundTripPanel } from './RoundTripPanel'
 import { useWide } from './useWide'
@@ -26,7 +28,7 @@ type Direction = 'out' | 'back'
 
 const unique = (values: (string | null)[]) => [...new Set(values.filter((v) => v !== null))].sort()
 
-export function Results({ result, passengers, prefs, library, storageFull, onLibrary, route, filters, onFilters, onPassengers, more }: {
+export function Results({ result, passengers, prefs, library, storageFull, onLibrary, route, hubSearch, filters, onFilters, onPassengers, more }: {
   result: ImportResult
   passengers: number
   prefs: Preferences
@@ -35,6 +37,8 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
   onLibrary: UpdateLibrary
   /** Set for a round trip, which is shown as an outbound list and a return list. */
   route: Route | null
+  /** Set when some results are halves of trips through a hub. */
+  hubSearch: HubSearch | null
   filters: Filters
   onFilters: (filters: Filters) => void
   onPassengers: (passengers: number) => void
@@ -55,13 +59,23 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
   const shown = useMemo(
     () => applyFilters(offers.map((offer) => evaluate(offer, passengers, prefs)), filters),
     [offers, passengers, prefs, filters])
-  const groups = sortFlights(shown, sort, descending)
+  // Half a trip must not be listed, or priced, as if it went all the way.
+  const whole = useMemo(() => shown.filter(({ offer }) => !legOf(offer, hubSearch)), [shown, hubSearch])
+  const wholeOffers = offers.filter((offer) => !legOf(offer, hubSearch))
+  const groups = sortFlights(whole, sort, descending)
+  const by = sort === 'overall' ? 'overall' : 'amex'
+  const throughHubs = useMemo(() => {
+    if (!hubSearch) return null
+    const trips = hubTrips(shown, hubSearch, by, passengers, prefs)
+    return { trips, roundTrip: bestHubRoundTrip(trips, by, passengers, prefs) }
+  }, [shown, hubSearch, by, passengers, prefs])
+  const hubCount = throughHubs ? throughHubs.trips.out.length + throughHubs.trips.back.length : 0
   const pair = useMemo(() => {
     if (!route) return null
     const candidates = (back: boolean, pick: string | null) =>
-      shown.filter(({ offer }) => isReturn(offer, route) === back && (!pick || saveKey(offer) === pick))
-    return bestPair(candidates(false, picks.out), candidates(true, picks.back), sort === 'overall' ? 'overall' : 'amex', passengers, prefs)
-  }, [shown, route, picks, sort, passengers, prefs])
+      whole.filter(({ offer }) => isReturn(offer, route) === back && (!pick || saveKey(offer) === pick))
+    return bestPair(candidates(false, picks.out), candidates(true, picks.back), by, passengers, prefs)
+  }, [whole, route, picks, by, passengers, prefs])
   const byDirection = {
     out: groups.filter((g) => !route || !isReturn(g[0]!.offer, route)),
     back: groups.filter((g) => route && isReturn(g[0]!.offer, route)),
@@ -71,11 +85,11 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
   // A filter can remove every flight on the chosen day. Show the other days instead of an empty list.
   const day = dayPrices.some(({ date, flights }) => flights > 0 && date === days[direction]) ? days[direction] : null
   const listed = day ? inDirection.filter((g) => g[0]!.offer.departureDate === day) : inDirection
-  const missing = missingDirections(offers, route)
-  const { open, dialog } = useFlightDialog({ groups, offers, passengers, prefs, library, storageFull, onLibrary })
+  const missing = wholeOffers.length ? missingDirections(wholeOffers, route) : []
+  const { open, dialog } = useFlightDialog({ groups: sortFlights(shown, sort), offers, passengers, prefs, library, storageFull, onLibrary })
   const currencies = new Set(offers.flatMap((o) => o.taxes?.currency ?? []))
   const cabins = new Set(offers.map((o) => o.cabin))
-  const onlyCabin = filters.cabin === 'all' && cabins.size === 1 ? offers[0]!.cabin : null
+  const onlyCabin = filters.cabin === 'all' && cabins.size === 1 && !hubSearch ? offers[0]!.cabin : null
   const active = Object.entries(filters).filter(([key, value]) => Array.isArray(value) ? value.length > 0 : value !== NO_FILTERS[key as keyof Filters]).length
   const orderLabel = sort === 'date' ? (descending ? 'Latest first' : 'Earliest first') : descending ? 'Highest first' : 'Lowest first'
   const update = (change: Partial<Filters>) => {
@@ -115,7 +129,9 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
         <div className="min-w-0">
           <div role="status">
             <h2 id="results-title" tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none">
-              {groups.length} {groups.length === 1 ? 'flight' : 'flights'} for {passengers} {passengers === 1 ? 'traveler' : 'travelers'}
+              {wholeOffers.length || !throughHubs
+                ? `${groups.length} ${groups.length === 1 ? 'flight' : 'flights'}`
+                : `${hubCount} ${hubCount === 1 ? 'trip' : 'trips'} through a hub`} for {passengers} {passengers === 1 ? 'traveler' : 'travelers'}
             </h2>
           </div>
           <p className="text-sm text-muted">
@@ -141,10 +157,11 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
           No {d === 'out' ? 'outbound' : 'return'} flights came back. Use Get more results below to ask for them.
         </p>
       ))}
-      {route && !missing.length && (
+      {route && wholeOffers.length > 0 && !missing.length && (
         <RoundTripPanel pair={pair} byOverall={sort === 'overall'} passengers={passengers} onOpen={open}
           picked={{ out: picks.out !== null, back: picks.back !== null }} onReset={(d) => setPicks({ ...picks, [d]: null })} />
       )}
+      {hubSearch && throughHubs && <HubTrips {...throughHubs} search={hubSearch} passengers={passengers} onOpen={open} />}
       <div className="mt-5 lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-8">
         <aside aria-label="Sort and filter" className="mb-4 lg:sticky lg:top-3 lg:-m-1 lg:max-h-[calc(100dvh-1.5rem)] lg:overflow-y-auto lg:p-1">
           <div className="flex items-center justify-between gap-3">
@@ -177,7 +194,7 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
           )}
         </aside>
         <section aria-label="Flights" className="min-w-0">
-          {route && (
+          {route && wholeOffers.length > 0 && (
             <div role="group" aria-label="Direction" className="segments grid-cols-2">
               {(['out', 'back'] as const).map((d) => (
                 <button key={d} type="button" aria-pressed={direction === d}
@@ -199,7 +216,7 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
             <p className="text-sm text-muted">Fees are in different currencies, so each currency is sorted on its own.</p>
           )}
 
-          {listed.length === 0 && shown.length < offers.length && (
+          {listed.length === 0 && shown.length < offers.length && whole.length < wholeOffers.length && (
             <div className="panel mt-3">
               <p>No results match these filters.</p>
               <button type="button" className="btn mt-3" onClick={() => update(NO_FILTERS)}>Clear filters</button>

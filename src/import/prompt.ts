@@ -1,7 +1,7 @@
 import { addDays, todayLocal } from '../domain/dates'
 import { HORIZON_DAYS } from '../domain/search'
 import { searchWindow } from '../domain/tripDates'
-import { CABIN_LABELS, CABINS, type SearchQuery } from '../domain/types'
+import { CABIN_LABELS, CABINS, type Cabin, type SearchQuery } from '../domain/types'
 import { PARTNERS } from '../points/partners'
 import type { Route } from '../roundTrip'
 import type { ImportFile } from './parse'
@@ -80,19 +80,7 @@ const settings = (query: SearchQuery) => `Use get_flights with these settings:
 
 `
 
-/** Instructions for an AI assistant that already has an award-search connector. */
-export function buildPrompt(query: SearchQuery, today = todayLocal()): string {
-  const cabin = query.cabin === 'any' ? 'any cabin' : CABIN_LABELS[query.cabin].toLowerCase()
-  const days = (date: string) => {
-    const [from, to] = searchWindow(date, query.flexDays, today, addDays(today, HORIZON_DAYS))
-    return from === to ? from : `${from} through ${to}`
-  }
-  const back = query.endDate && `, and back from ${query.destination} to ${query.origin}, departing ${days(query.endDate)}`
-  return `${PROMPT_OPENING} from ${query.origin} to ${query.destination}, departing ${days(query.startDate)}${back}, ${cabin}, for ${query.passengers} traveler(s).${limits(query)}
-
-${back && BOTH_WAYS}${query.cabin === 'any' ? EACH_CABIN : ''}${settings(query)}I want as many results as possible, from as many airlines and loyalty programs as possible, not only the cheapest. Search smaller date ranges if the connector cuts the list short. ${FILL_FAIRLY} Do not sort, filter, summarize or remove repeats: my app does that.
-
-Reply with one JSON code block in exactly this format and nothing else. The row below is only an example:
+const REPLY_FORMAT = `Reply with one JSON code block in exactly this format and nothing else. The row below is only an example:
 
 ${EXAMPLE}
 
@@ -109,6 +97,50 @@ Rules:
 - taxAmount is in normal currency units (58.30, not 5830). taxScope is per_person, total or unknown.
 - Set "source" to the service that supplied the data.
 - ${WHEN_FULL}`
+
+/** Instructions for an AI assistant that already has an award-search connector. */
+export function buildPrompt(query: SearchQuery, today = todayLocal()): string {
+  const cabin = query.cabin === 'any' ? 'any cabin' : CABIN_LABELS[query.cabin].toLowerCase()
+  const days = (date: string) => {
+    const [from, to] = searchWindow(date, query.flexDays, today, addDays(today, HORIZON_DAYS))
+    return from === to ? from : `${from} through ${to}`
+  }
+  const back = query.endDate && `, and back from ${query.destination} to ${query.origin}, departing ${days(query.endDate)}`
+  return `${PROMPT_OPENING} from ${query.origin} to ${query.destination}, departing ${days(query.startDate)}${back}, ${cabin}, for ${query.passengers} traveler(s).${limits(query)}
+
+${back && BOTH_WAYS}${query.cabin === 'any' ? EACH_CABIN : ''}${settings(query)}I want as many results as possible, from as many airlines and loyalty programs as possible, not only the cheapest. Search smaller date ranges if the connector cuts the list short. ${FILL_FAIRLY} Do not sort, filter, summarize or remove repeats: my app does that.
+
+${REPLY_FORMAT}`
+}
+
+/** Enough to find the cheapest trip that connects, and few enough for every leg to fit in one reply. */
+const HUB_RESULTS = 10
+/** The second flight can leave this many days after the first, to allow for long flights and the date line. */
+const HUB_LATER_DAYS = 2
+
+/** Asks for each half of a trip through each hub. The app joins the halves. */
+export function buildHubPrompt(query: SearchQuery & { cabin: Cabin }, hubs: string[], today = todayLocal()): string {
+  const { origin, destination, startDate, endDate, flexDays, passengers, nonstop } = query
+  const last = addDays(today, HORIZON_DAYS)
+  const legs = (from: string, to: string, date: string) => {
+    const [first, end] = searchWindow(date, flexDays, today, last)
+    const later = addDays(end, HUB_LATER_DAYS)
+    return hubs.flatMap((hub) => [`${from} to ${hub}, departing ${first} through ${end}`, `${hub} to ${to}, departing ${first} through ${later > last ? last : later}`])
+  }
+  const searches = [...legs(origin, destination, startDate), ...(endDate ? legs(destination, origin, endDate) : [])]
+  return `${PROMPT_OPENING} for the ${searches.length} one-way searches below. They are halves of trips from ${origin} to ${destination} through a hub airport, for ${passengers} traveler(s).
+
+${searches.map((search, i) => `${i + 1}. ${search}`).join('\n')}
+
+Run get_flights once for each line, with these settings:
+- cabin: ${query.cabin === 'premium_economy' ? 'premium' : query.cabin}
+- max_stops: ${nonstop ? 0 : 1}
+- max_results: ${HUB_RESULTS}. Use only the first page.
+- transfer_partners: ["amexus"]${passengers > 1 ? `\n- min_seats: ${passengers}` : ''}
+
+Do every search, even if earlier ones find plenty or nothing. Put all the results in one list. Do not pair, add up, sort, filter or summarize flights: my app does that. Always include departureAt and arrivalAt, because my app needs them to match connections.
+
+${REPLY_FORMAT}`
 }
 
 /** For the same chat, which already has the search and the format. */

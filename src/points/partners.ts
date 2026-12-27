@@ -49,7 +49,7 @@ export function findPartner(programName: string): Program | null {
 /** Programs with no route from Amex that Seats.aero sends as short codes. See https://developers.seats.aero/reference/concepts-copy */
 const OTHER_NAMES = new Map([
   ['azul', 'Azul TudoAzul'], ['eurobonus', 'SAS EuroBonus'], ['lufthansa', 'Lufthansa Miles & More'], ['smiles', 'GOL Smiles'],
-  ['spirit', 'Spirit Airlines'],
+  ['spirit', 'Spirit Airlines'], ['eva', 'EVA Air Infinity MileageLands'], ['latam', 'LATAM Pass'], ['livelo', 'Livelo'], ['porter', 'Porter VIPorter'],
 ])
 
 /** One readable name per program. Unknown programs are left as the source wrote them. */

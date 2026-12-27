@@ -2,10 +2,17 @@ import { z } from 'zod'
 import { addDays, isIsoDate, todayLocal } from './domain/dates'
 import { MAX_FLEX_DAYS, MAX_PASSENGERS } from './domain/search'
 import { CABINS, type SearchQuery } from './domain/types'
+import type { HubSearch } from './hubTrips'
 import { DRAFT_KEY } from './preferences'
 
 /** What the user was doing, so leaving for the assistant app and coming back loses nothing. */
-export type Draft = { query: SearchQuery; searching: boolean; adding: boolean }
+export type Draft = {
+  query: SearchQuery
+  searching: boolean
+  adding: boolean
+  /** The last hub search that was copied, so its reply can be recognized. */
+  hubSearch: HubSearch | null
+}
 
 // Looser than searchSchema, because a half-filled form is worth keeping.
 const draftSchema = z.object({
@@ -24,6 +31,7 @@ const draftSchema = z.object({
   }),
   searching: z.boolean(),
   adding: z.boolean(),
+  hubSearch: z.object({ origin: z.string(), destination: z.string(), hubs: z.array(z.string()), returning: z.boolean() }).nullable().default(null),
 })
 
 export function newDraft(today = todayLocal()): Draft {
@@ -34,6 +42,7 @@ export function newDraft(today = todayLocal()): Draft {
     },
     searching: true,
     adding: false,
+    hubSearch: null,
   }
 }
 
