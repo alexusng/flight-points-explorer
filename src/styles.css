@@ -1,39 +1,59 @@
 @import 'tailwindcss';
 
+@font-face {
+  font-family: 'Geist';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2') format('woff2');
+}
+
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 :root {
-  --c-hero: #0a3a45;
-  --c-page: #f6f5f2;
+  --c-hero: #052e36;
+  --c-page: #f5f7f7;
   --c-card: #ffffff;
-  --c-ink: #17202b;
-  --c-muted: #586371;
-  --c-line: #dcdad4;
-  --c-accent: #0b5c6b;
+  --c-ink: #0c1a1f;
+  --c-muted: #54656c;
+  --c-line: #e1e7e8;
+  --c-well: #e8eded;
+  --c-raised: #ffffff;
+  --c-accent: #00667a;
   --c-on-accent: #ffffff;
-  --c-tint: #e4eff0;
+  --c-tint: #e6f3f4;
   --c-warn: #7f4600;
   --c-warn-bg: #fdf0d9;
   --c-bad: #a3211c;
+  --c-spark: #ff7a45;
+  --c-on-spark: #2a0d00;
+  --shadow-panel: 0 1px 2px rgb(5 46 54 / 0.05), 0 8px 24px -12px rgb(5 46 54 / 0.18);
   color-scheme: light;
 }
 :root[data-theme='dark'] {
-  --c-hero: #0c2a32;
-  --c-page: #11161d;
-  --c-card: #1a212b;
-  --c-ink: #eef1f4;
-  --c-muted: #a3afbd;
-  --c-line: #323c49;
-  --c-accent: #74cbd9;
+  --c-hero: #06242b;
+  --c-page: #0a1215;
+  --c-card: #121d21;
+  --c-ink: #eef4f5;
+  --c-muted: #9db0b7;
+  --c-line: #24343a;
+  --c-well: #162227;
+  --c-raised: #2f444c;
+  --c-accent: #6fd3e2;
   --c-on-accent: #0b1a1e;
-  --c-tint: #1c3339;
+  --c-tint: #17323a;
   --c-warn: #f6c987;
   --c-warn-bg: #3a2b14;
   --c-bad: #ff9d96;
+  --shadow-panel: 0 1px 2px rgb(0 0 0 / 0.4);
   color-scheme: dark;
 }
 
 @theme inline {
+  --font-sans: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --color-well: var(--c-well);
+  --color-raised: var(--c-raised);
+  --color-spark: var(--c-spark);
+  --color-on-spark: var(--c-on-spark);
   --color-hero: var(--c-hero);
   --color-page: var(--c-page);
   --color-card: var(--c-card);
@@ -49,7 +69,7 @@
 }
 
 @layer base {
-  body { @apply bg-page text-ink antialiased; }
+  body { @apply bg-page font-sans text-ink antialiased; }
   button, summary, select { cursor: pointer; }
   html:has(dialog[open]) { overflow: hidden; }
   :focus-visible { outline: 3px solid var(--c-accent); outline-offset: 2px; }
@@ -58,12 +78,36 @@
 }
 
 @layer components {
-  .panel { @apply rounded-2xl border border-line bg-card p-4 shadow-sm sm:p-6; }
-  .field { @apply block w-full min-w-0 min-h-11 rounded-lg border border-line bg-card px-3 py-2 text-base text-ink; }
+  .panel { @apply rounded-3xl border border-line bg-card p-5 sm:p-7; box-shadow: var(--shadow-panel); }
+  .field { @apply block w-full min-w-0 min-h-12 rounded-xl border border-line bg-page px-3.5 py-2 text-base text-ink hover:border-muted/60 focus:border-accent focus:bg-card; }
+  select.field {
+    @apply appearance-none pr-9;
+    background: var(--c-page) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%23748890' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 0.75rem center / 0.875rem;
+  }
+  /* Suggestions still open while typing. The arrow would cover the airport code on a phone. */
+  .field::-webkit-calendar-picker-indicator { display: none !important; }
   .field[aria-invalid='true'] { border-color: var(--c-bad); }
-  .label { @apply mb-1 block text-sm font-medium; }
-  .btn { @apply inline-flex min-h-11 items-center justify-center rounded-lg border border-line bg-card px-4 text-base font-medium disabled:opacity-50; }
-  .btn-main { @apply inline-flex min-h-11 items-center justify-center rounded-lg bg-accent px-5 text-base font-semibold text-on-accent disabled:opacity-50; }
-  .btn-hero { @apply inline-flex min-h-11 items-center justify-center rounded-lg border border-white/40 px-3 text-sm font-medium whitespace-nowrap sm:px-4 sm:text-base text-white no-underline hover:bg-white/10; outline-color: #fff; }
-  .note { @apply rounded-lg bg-warn-bg px-3 py-2 text-sm text-warn; }
+  .label { @apply mb-1.5 block text-sm font-medium text-muted; }
+  .btn { @apply inline-flex min-h-12 items-center justify-center rounded-xl border border-line bg-card px-5 text-base font-medium transition-colors hover:border-muted/60 hover:bg-tint disabled:opacity-50; }
+  .btn-main { @apply inline-flex min-h-12 items-center justify-center rounded-xl bg-accent px-5 text-base font-semibold text-on-accent transition hover:brightness-110 active:scale-[0.98] disabled:opacity-50; }
+  .btn-hero { @apply inline-flex min-h-11 items-center justify-center rounded-xl bg-white/12 px-4 text-sm font-medium whitespace-nowrap text-white no-underline transition-colors hover:bg-white/20 sm:text-base; outline-color: #fff; }
+  .note { @apply rounded-xl bg-warn-bg px-4 py-3 text-sm text-warn; }
+  .segments { @apply grid gap-1 rounded-xl bg-well p-1; }
+  .segments > button { @apply min-h-11 rounded-lg text-sm font-medium text-muted transition-colors hover:text-ink aria-pressed:bg-raised aria-pressed:font-semibold aria-pressed:text-ink aria-pressed:shadow-sm; }
+
+  /* The one dark panel on a page, in both themes. Everything inside picks up these colors. */
+  .feature {
+    --c-card: var(--c-hero);
+    --c-ink: #ffffff;
+    --c-muted: #a9c6cc;
+    --c-line: rgb(255 255 255 / 0.14);
+    --c-accent: #8fe3ef;
+    --c-tint: rgb(255 255 255 / 0.08);
+    --c-warn: #ffd08f;
+    color: var(--c-ink);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
 }

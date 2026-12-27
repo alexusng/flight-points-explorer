@@ -5,7 +5,7 @@ import { EMPTY_LIBRARY, loadLibrary, refreshTrips, removeFlight, saveFlight, set
 import { transferChecklist } from '../src/points/checklist'
 import { judge } from '../src/points/verdict'
 import { DEFAULT_PREFS, loadPrefs, type Preferences } from '../src/preferences'
-import { applyFilters, evaluate, filtersFor, groupByFlight, NO_FILTERS, sortResults } from '../src/results'
+import { applyFilters, evaluate, filtersFor, groupByFlight, NO_FILTERS, sortFlights, sortResults } from '../src/results'
 import type { AwardOffer } from '../src/domain/types'
 
 const TODAY = '2027-01-10'
@@ -48,6 +48,27 @@ describe('sorting, filtering, grouping', () => {
     const items = [offer({ id: 'x', programName: 'Korean Air' }), offer({ id: 'y', milesPerPassenger: null }), offer({ id: 'z' })].map((o) => run(o))
     expect(ids(sortResults(items, 'amex'))[0]).toBe('z')
     expect(ids(sortResults(items, 'miles')).at(-1)).toBe('y')
+  })
+  it.each(['amex', 'overall', 'miles', 'fees', 'date'] as const)('reverses %s, but keeps unknown and unbookable options last', (key) => {
+    const items = [
+      offer({ id: 'low' }),
+      offer({ id: 'high', milesPerPassenger: 90_000, taxes: { amountMinor: 9000, currency: 'USD', scope: 'total' }, departureAt: '2027-02-03T10:00' }),
+      offer({ id: 'unknown', milesPerPassenger: null, taxes: null, departureAt: '2027-02-02T10:00' }),
+      offer({ id: 'full', seats: 0, milesPerPassenger: 99_000, departureAt: '2027-02-09T10:00' }),
+    ].map((o) => run(o))
+    const up = ids(sortResults(items, key)), down = ids(sortResults(items, key, true))
+    expect(down.filter((id) => id === 'low' || id === 'high')).toEqual(['high', 'low'])
+    expect(up.filter((id) => id === 'low' || id === 'high')).toEqual(['low', 'high'])
+    expect([up.at(-1), down.at(-1)]).toEqual(['full', 'full'])
+    if (key !== 'date') expect(down[2]).toBe('unknown')
+  })
+  it('leads each flight with its best price in both orders', () => {
+    const items = [
+      offer({ id: 'a-best' }), offer({ id: 'a-worst', programName: 'Air Canada Aeroplan', milesPerPassenger: 95_000 }),
+      offer({ id: 'b-best', flightNumber: 'EX2', milesPerPassenger: 80_000 }),
+    ].map((o) => run(o))
+    expect(sortFlights(items, 'amex').map(ids)).toEqual([['a-best', 'a-worst'], ['b-best']])
+    expect(sortFlights(items, 'amex', true).map(ids)).toEqual([['b-best'], ['a-best', 'a-worst']])
   })
   it('never compares fees across currencies', () => {
     const tax = (id: string, amountMinor: number, currency: string) => offer({ id, taxes: { amountMinor, currency, scope: 'total' } })

@@ -117,7 +117,7 @@ export function Trips({ library, prefs, storageFull, onLibrary }: {
 }) {
   return (
     <>
-      <h1 className="mb-4 text-2xl font-bold tracking-tight">Trips</h1>
+      <h1 className="mb-4 text-3xl font-semibold tracking-tight">Trips</h1>
       {library.trips.length === 0
         ? <p className="panel">Nothing saved yet. Open a flight in your results and save it to a trip to compare it here.</p>
         : (

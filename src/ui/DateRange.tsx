@@ -64,11 +64,11 @@ function Calendar({ min, max, value, onDone, onClose }: {
       onClose={onClose}
       onClick={(e) => e.target === e.currentTarget && dialog.current?.close()}
       aria-labelledby="dates-title"
-      className="m-auto h-dvh max-h-none w-full max-w-none bg-page text-ink backdrop:bg-black/50 sm:h-auto sm:max-h-[90dvh] sm:max-w-md sm:rounded-2xl"
+      className="m-auto h-dvh max-h-none w-full max-w-none bg-page text-ink backdrop:bg-black/50 sm:h-auto sm:max-h-[90dvh] sm:max-w-md sm:rounded-3xl"
     >
       <div className="flex h-full flex-col sm:max-h-[90dvh]">
         <div className="flex items-center justify-between gap-3 bg-hero px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 text-white">
-          <h2 id="dates-title" className="text-lg font-bold">When is your trip?</h2>
+          <h2 id="dates-title" className="text-lg font-semibold">When is your trip?</h2>
           <button type="button" className="btn-hero" onClick={() => dialog.current?.close()}>Cancel</button>
         </div>
         <div className="grid grid-cols-7 border-b border-line px-4 py-2 text-center text-xs text-muted" aria-hidden="true">

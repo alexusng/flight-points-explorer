@@ -46,16 +46,16 @@ export function RoundTripPanel({ pair, byOverall, passengers, picked, onOpen, on
   }
   const { out, back, total } = pair
   return (
-    <section className="panel mt-4" aria-labelledby="round-trip-title">
-      <div className="mb-3 flex items-start justify-between gap-4">
+    <section className="panel feature mt-5" aria-labelledby="round-trip-title">
+      <div className="mb-5 flex items-start justify-between gap-4">
         <div>
-          <h3 id="round-trip-title" className="font-semibold">{anyPicked ? 'Your round trip' : byOverall ? 'Lowest overall round trip' : 'Cheapest round trip'}</h3>
+          <h3 id="round-trip-title" className="text-lg font-semibold">{anyPicked ? 'Your round trip' : byOverall ? 'Lowest overall round trip' : 'Cheapest round trip'}</h3>
           <p className="text-sm text-muted">
             Total for {passengers} {passengers === 1 ? 'traveler' : 'travelers'}, as two one-way awards
           </p>
         </div>
         <p className="shrink-0 text-right">
-          <span className="block text-2xl font-bold tracking-tight text-accent tabular-nums">{total.amexPoints.toLocaleString('en-US')}</span>
+          <span className="block text-4xl font-semibold tracking-tight tabular-nums">{total.amexPoints.toLocaleString('en-US')}</span>
           <span className="block text-sm text-muted">Amex points</span>
           <span className="block text-sm text-muted">
             {total.fees ? `+ ${total.fees.map((fee) => formatMoney(fee.amountMinor, fee.currency)).join(' + ') || 'no fees'}` : '+ fees unknown'}

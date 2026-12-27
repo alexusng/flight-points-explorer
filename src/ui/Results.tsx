@@ -5,7 +5,7 @@ import { CABIN_LABELS, CABINS, type ImportResult } from '../domain/types'
 import type { Library, UpdateLibrary } from '../library'
 import type { Preferences } from '../preferences'
 import { bestPair, isReturn, type Route } from '../roundTrip'
-import { applyFilters, carriers, evaluate, groupByFlight, NO_FILTERS, sortResults, type Filters, type SortKey } from '../results'
+import { applyFilters, carriers, evaluate, NO_FILTERS, sortFlights, type Filters, type SortKey } from '../results'
 import { FlightCard } from './FlightCard'
 import { useFlightDialog } from './FlightDetails'
 import { Check, Picker } from './Picker'
@@ -40,6 +40,7 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
   more: ReactNode
 }) {
   const [sort, setSort] = useState<SortKey>('amex')
+  const [descending, setDescending] = useState(false)
   const [limit, setLimit] = useState(PAGE_SIZE)
   const [direction, setDirection] = useState<Direction>('out')
   /** Flights the user chose for the round trip, by saveKey. */
@@ -49,7 +50,7 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
   const shown = useMemo(
     () => applyFilters(offers.map((offer) => evaluate(offer, passengers, prefs)), filters),
     [offers, passengers, prefs, filters])
-  const groups = groupByFlight(sortResults(shown, sort))
+  const groups = sortFlights(shown, sort, descending)
   const pair = useMemo(() => {
     if (!route) return null
     const inDirection = (back: boolean, pick: string | null) =>
@@ -67,6 +68,7 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
   const cabins = new Set(offers.map((o) => o.cabin))
   const onlyCabin = filters.cabin === 'all' && cabins.size === 1 ? offers[0]!.cabin : null
   const active = Object.entries(filters).filter(([key, value]) => Array.isArray(value) ? value.length > 0 : value !== NO_FILTERS[key as keyof Filters]).length
+  const orderLabel = sort === 'date' ? (descending ? 'Latest first' : 'Earliest first') : descending ? 'Highest first' : 'Lowest first'
   const update = (change: Partial<Filters>) => {
     onFilters({ ...filters, ...change })
     setLimit(PAGE_SIZE)
@@ -77,7 +79,7 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0">
           <div role="status">
-            <h2 id="results-title" tabIndex={-1} className="text-xl font-bold outline-none">
+            <h2 id="results-title" tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none">
               {groups.length} {groups.length === 1 ? 'flight' : 'flights'} for {passengers} {passengers === 1 ? 'traveler' : 'travelers'}
             </h2>
           </div>
@@ -109,25 +111,32 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
           picked={{ out: picks.out !== null, back: picks.back !== null }} onReset={(d) => setPicks({ ...picks, [d]: null })} />
       )}
       {route && (
-        <div role="group" aria-label="Direction" className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-line bg-card p-1 sm:max-w-md">
+        <div role="group" aria-label="Direction" className="segments mt-5 grid-cols-2">
           {(['out', 'back'] as const).map((d) => (
             <button key={d} type="button" aria-pressed={direction === d}
               onClick={() => {
                 setDirection(d)
                 setLimit(PAGE_SIZE)
-              }}
-              className="min-h-11 rounded-lg text-sm font-medium aria-pressed:bg-accent aria-pressed:text-on-accent">
+              }}>
               {d === 'out' ? `Out to ${route.destination}` : `Back to ${route.origin}`} ({byDirection[d].length})
             </button>
           ))}
         </div>
       )}
 
-      <p className="mt-4 mb-1 text-sm font-medium" id="sort-label">Sort by</p>
-      <div role="group" aria-labelledby="sort-label" className="grid grid-cols-5 gap-1 rounded-xl border border-line bg-card p-1 sm:max-w-md">
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <p className="text-sm font-medium" id="sort-label">Sort by</p>
+        <button type="button" className="min-h-11 text-sm font-medium text-accent" onClick={() => setDescending(!descending)}
+          aria-label={`${orderLabel}. Reverse the order`}>
+          {orderLabel} <span aria-hidden="true">{descending ? '↓' : '↑'}</span>
+        </button>
+      </div>
+      <div role="group" aria-labelledby="sort-label" className="segments grid-cols-5">
         {SORTS.map(([key, label]) => (
-          <button key={key} type="button" aria-pressed={sort === key} onClick={() => setSort(key)}
-            className="min-h-11 rounded-lg text-sm font-medium aria-pressed:bg-accent aria-pressed:text-on-accent">
+          <button key={key} type="button" aria-pressed={sort === key} onClick={() => {
+              setSort(key)
+              if (key !== sort) setDescending(false)
+            }}>
             {label}
           </button>
         ))}
@@ -174,9 +183,9 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
         {listed.slice(0, limit).map((group, i) => (
           <FlightCard key={group[0]!.offer.id} group={group} passengers={passengers} onOpen={open}
             fare={library.fares[saveKey(group[0]!.offer)]} minCents={prefs.minCents}
-            best={i === 0 && listed.length > 1 && sort === 'amex' && group[0]!.cost !== null && group[0]!.bookable}>
+            best={i === 0 && listed.length > 1 && sort === 'amex' && !descending && group[0]!.cost !== null && group[0]!.bookable}>
             {route && !missing?.length && (
-              <div className="border-t border-line px-4 py-2">
+              <div className="border-t border-line px-5 py-2">
                 <Check label={direction === 'out' ? 'Use for my outbound' : 'Use for my return'} checked={picks[direction] === saveKey(group[0]!.offer)}
                   onChange={(on) => setPicks({ ...picks, [direction]: on ? saveKey(group[0]!.offer) : null })} />
               </div>

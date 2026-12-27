@@ -11,6 +11,7 @@ import { filtersFor, NO_FILTERS, type Filters } from '../results'
 import { routeFor, type Route } from '../roundTrip'
 import { AskButtons } from './AskButtons'
 import { ConnectorSetup } from './ConnectorSetup'
+import { FlightPath, Plane, TabIcon } from './icons'
 import { ImportPanel } from './ImportPanel'
 import { Results } from './Results'
 import { Check } from './Picker'
@@ -72,7 +73,7 @@ function Step({ number, title, children }: { number: number; title: string; chil
   return (
     <li className="panel">
       <h2 className="mb-3 flex items-center gap-3 text-lg font-semibold">
-        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-tint text-sm font-bold" aria-hidden="true">{number}</span>
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink text-sm font-semibold text-card" aria-hidden="true">{number}</span>
         {title}
       </h2>
       {children}
@@ -200,22 +201,33 @@ export function App() {
 
   return (
     <>
-      <header className="bg-hero pt-[env(safe-area-inset-top)] text-white">
-        <div className="mx-auto max-w-3xl px-4 pt-4">
-          <p className="text-xl font-bold tracking-tight">Points Explorer</p>
-          <nav aria-label="Main" className="-mx-1 mt-2 flex">
-            {tabs.map(({ href, label, searching }) => (
-              <a key={href} href={href} aria-current={view === href ? 'page' : undefined}
-                onClick={() => searching !== undefined && updateDraft({ searching })}
-                className="flex min-h-11 flex-1 items-center justify-center border-b-4 border-transparent px-1 font-medium whitespace-nowrap text-white/80 no-underline outline-white aria-[current=page]:border-white aria-[current=page]:text-white sm:flex-none sm:px-5">
-                {label}
-              </a>
-            ))}
-          </nav>
+      <header className="relative bg-hero pt-[env(safe-area-inset-top)] text-white">
+        {view === '#search' && <div className="absolute inset-0 overflow-hidden"><FlightPath /></div>}
+        <div className="relative mx-auto max-w-4xl px-4">
+          <div className="flex h-16 items-center justify-between gap-6">
+            <p className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+              <Plane className="size-6 rotate-45 text-spark" />Points Explorer
+            </p>
+            <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-card px-2 pb-[env(safe-area-inset-bottom)] sm:static sm:gap-1 sm:border-0 sm:bg-transparent sm:p-0">
+              {tabs.map(({ href, label, searching }) => (
+                <a key={href} href={href} aria-current={view === href ? 'page' : undefined}
+                  onClick={() => searching !== undefined && updateDraft({ searching })}
+                  className="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium whitespace-nowrap text-muted no-underline aria-[current=page]:text-accent sm:min-h-11 sm:flex-none sm:rounded-xl sm:px-4 sm:text-base sm:text-white/75 sm:outline-white sm:hover:text-white sm:aria-[current=page]:bg-white/12 sm:aria-[current=page]:text-white">
+                  <TabIcon tab={href} />{label}
+                </a>
+              ))}
+            </nav>
+          </div>
+          {view === '#search' && (
+            <div className="pt-8 pb-24 sm:pt-14 sm:pb-32">
+              <h1 className="max-w-[13ch] text-4xl leading-[1.05] font-semibold tracking-tight text-balance sm:text-5xl">What will the flight cost in Amex points?</h1>
+              <p className="mt-4 max-w-[34ch] text-white/80">Compare ways to book it, ranked by the points you would really spend.</p>
+            </div>
+          )}
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl px-4 pt-5 pb-[max(2rem,env(safe-area-inset-bottom))]">
+      <main className={`relative mx-auto max-w-4xl px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-12 ${view === '#search' ? '-mt-16 sm:-mt-20' : 'pt-6'}`}>
         {updateReady && (
           <div role="status" className="note mb-4 flex flex-wrap items-center justify-between gap-3">
             A new version is ready.
@@ -262,8 +274,7 @@ export function App() {
             </>
           ) : (
             <>
-              <h1 className="text-2xl font-bold tracking-tight">What will the flight cost in Amex points?</h1>
-              <ol className="mt-4 space-y-4">
+              <ol className="space-y-4">
                 <Step number={1} title="Choose your trip">
                   <SearchForm query={query} errors={errors} onChange={changeQuery} onSubmit={() => document.getElementById('ask')?.querySelector('a')?.focus()} />
                 </Step>

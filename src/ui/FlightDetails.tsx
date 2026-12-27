@@ -143,10 +143,10 @@ function FlightDetails({ group, selectedId, onClose, offers, passengers, prefs, 
       onClose={onClose}
       onClick={(e) => e.target === e.currentTarget && dialog.current?.close()}
       aria-labelledby="flight-title"
-      className="m-auto h-dvh max-h-none w-full max-w-none bg-page text-ink backdrop:bg-black/50 sm:h-auto sm:max-h-[90dvh] sm:max-w-2xl sm:rounded-2xl"
+      className="m-auto h-dvh max-h-none w-full max-w-none bg-page text-ink backdrop:bg-black/50 sm:h-auto sm:max-h-[90dvh] sm:max-w-2xl sm:rounded-3xl"
     >
       <div className="sticky top-0 z-10 flex items-center justify-between gap-3 bg-hero px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 text-white">
-        <h2 id="flight-title" className="text-lg font-bold">{offer.origin} to {offer.destination}, {CABIN_LABELS[offer.cabin].toLowerCase()}</h2>
+        <h2 id="flight-title" className="text-lg font-semibold">{offer.origin} to {offer.destination}, {CABIN_LABELS[offer.cabin].toLowerCase()}</h2>
         <button type="button" className="btn-hero" onClick={() => dialog.current?.close()}>Close</button>
       </div>
 
@@ -171,7 +171,7 @@ function FlightDetails({ group, selectedId, onClose, offers, passengers, prefs, 
 
         <section aria-labelledby="book-title">
           <h3 id="book-title" className="mb-2 text-lg font-semibold">{group.length === 1 ? 'How to book' : `${group.length} ways to book`}</h3>
-          <ul className="overflow-hidden rounded-2xl border border-line bg-card">
+          <ul className="overflow-hidden rounded-3xl border border-line bg-card">
             {group.map((item) => (
               <OptionDetails key={item.offer.id} item={item} passengers={passengers} fare={fare} minCents={prefs.minCents}
                 ticks={library.ticks[ticksKey(item.offer)] ?? []}

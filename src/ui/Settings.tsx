@@ -35,7 +35,7 @@ export function Settings({ prefs, onChange, onClear }: {
 
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-bold">Settings</h1>
+      <h1 className="text-3xl font-semibold tracking-tight">Settings</h1>
 
       <section className="panel">
         <h2 className="text-lg font-semibold">Your points</h2>

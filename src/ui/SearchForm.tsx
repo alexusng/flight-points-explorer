@@ -40,7 +40,7 @@ export function SearchForm({ query, errors, onChange, onSubmit }: Props) {
       {field(name, label,
         <input
           {...control(name)}
-          className="field h-14 text-2xl font-bold tracking-wide placeholder:font-normal placeholder:text-muted/60"
+          className="field h-16 text-2xl font-semibold sm:text-3xl tracking-tight placeholder:font-normal placeholder:text-muted/60"
           value={query[name]}
           list="airports"
           placeholder="Code"
@@ -65,7 +65,7 @@ export function SearchForm({ query, errors, onChange, onSubmit }: Props) {
     >
       <div className="grid grid-cols-[1fr_auto_1fr] gap-2">
         {airport('origin', 'From')}
-        <button type="button" aria-label="Swap airports" className="btn mt-7.5 size-11 px-0"
+        <button type="button" aria-label="Swap airports" className="btn mt-8.5 size-12 rounded-full px-0"
           onClick={() => update({ origin: query.destination, destination: query.origin })}>
           <svg viewBox="0 0 20 20" className="size-5" aria-hidden="true">
             <path d="M3 7h13l-4-4M17 13H4l4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />

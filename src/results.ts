@@ -95,37 +95,40 @@ export function applyFilters(items: Evaluated[], filters: Filters): Evaluated[] 
   )
 }
 
+/** 1 for lowest first, -1 for highest first. */
+type Order = 1 | -1
+
 /** Unknown values always sort last. */
-function compareNullable(a: number | null | undefined, b: number | null | undefined): number {
+function compareNullable(a: number | null | undefined, b: number | null | undefined, order: Order = 1): number {
   if (a == null || b == null) return Number(a == null) - Number(b == null)
-  return a - b
+  return (a - b) * order
 }
 
-const byAmex = (a: Evaluated, b: Evaluated) =>
-  compareNullable(a.cost?.incremental.amexPoints, b.cost?.incremental.amexPoints)
+const byAmex = (a: Evaluated, b: Evaluated, order?: Order) =>
+  compareNullable(a.cost?.incremental.amexPoints, b.cost?.incremental.amexPoints, order)
 
-const byDate = (a: Evaluated, b: Evaluated) =>
-  (a.offer.departureAt ?? a.offer.departureDate).localeCompare(b.offer.departureAt ?? b.offer.departureDate)
+const byDate = (a: Evaluated, b: Evaluated, order: Order = 1) =>
+  order * (a.offer.departureAt ?? a.offer.departureDate).localeCompare(b.offer.departureAt ?? b.offer.departureDate)
 
 /** Amounts are only compared within one currency; currencies are kept in separate runs. */
-function byFees(a: Evaluated, b: Evaluated): number {
+function byFees(a: Evaluated, b: Evaluated, order: Order): number {
   const [x, y] = [a.fees, b.fees]
   if (x && y && x.currency !== y.currency) return x.currency.localeCompare(y.currency)
-  return compareNullable(x?.amountMinor, y?.amountMinor)
+  return compareNullable(x?.amountMinor, y?.amountMinor, order)
 }
 
-const COMPARATORS: Record<SortKey, (a: Evaluated, b: Evaluated) => number> = {
-  overall: (a, b) => compareNullable(a.overallMinor, b.overallMinor),
+const COMPARATORS: Record<SortKey, (a: Evaluated, b: Evaluated, order: Order) => number> = {
+  overall: (a, b, order) => compareNullable(a.overallMinor, b.overallMinor, order),
   amex: byAmex,
-  miles: (a, b) => compareNullable(a.totalMiles, b.totalMiles),
+  miles: (a, b, order) => compareNullable(a.totalMiles, b.totalMiles, order),
   fees: byFees,
   date: byDate,
 }
 
 /** Options that cannot be booked come last, whatever the sort. */
-export function sortResults(items: Evaluated[], key: SortKey): Evaluated[] {
+export function sortResults(items: Evaluated[], key: SortKey, descending = false): Evaluated[] {
   return [...items].sort((a, b) =>
-    Number(b.bookable) - Number(a.bookable) || COMPARATORS[key](a, b) || byAmex(a, b) || byDate(a, b) || a.offer.id.localeCompare(b.offer.id))
+    Number(b.bookable) - Number(a.bookable) || COMPARATORS[key](a, b, descending ? -1 : 1) || byAmex(a, b) || byDate(a, b) || a.offer.id.localeCompare(b.offer.id))
 }
 
 /** Groups one physical flight and cabin across programs. Order follows each group's best option. */
@@ -138,4 +141,12 @@ export function groupByFlight(sorted: Evaluated[]): Evaluated[][] {
     else groups.set(key, [item])
   }
   return [...groups.values()]
+}
+
+/** Flights in order of their best option. Descending turns the flights around, but each still leads with its best option. */
+export function sortFlights(items: Evaluated[], key: SortKey, descending = false): Evaluated[][] {
+  const groups = groupByFlight(sortResults(items, key))
+  if (!descending) return groups
+  const byBest = new Map(groups.map((group) => [group[0]!, group]))
+  return sortResults([...byBest.keys()], key, true).map((best) => byBest.get(best)!)
 }

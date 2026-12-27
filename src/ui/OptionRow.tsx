@@ -45,7 +45,7 @@ export function OptionSummary({ item, passengers, fare, minCents }: OptionProps)
   return (
     <span className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-0.5 text-left">
       <span className="font-medium">{offer.programName}</span>
-      <span className="text-right text-2xl font-bold tracking-tight text-accent tabular-nums">{cost ? points(cost.incremental) : '—'}</span>
+      <span className="text-right text-2xl font-semibold tracking-tight text-ink tabular-nums">{cost ? points(cost.incremental) : '—'}</span>
       <span className="text-sm text-muted">
         {offer.milesPerPassenger === null ? 'Miles unknown' : `${n(offer.milesPerPassenger)} miles${passengers > 1 ? ' each' : ''}`}
         {' + '}{feesLabel(item)}{' · '}{seats}
