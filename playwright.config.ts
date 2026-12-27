@@ -7,6 +7,7 @@ export default defineConfig({
   fullyParallel: true,
   workers: 4,
   timeout: 15_000,
+  reporter: process.env.CI ? [['github'], ['line']] : 'line',
   use: { baseURL: url, channel: 'chrome' },
   projects: [
     { name: 'desktop', use: { viewport: { width: 1280, height: 900 } } },
