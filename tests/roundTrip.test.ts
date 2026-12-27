@@ -60,11 +60,11 @@ describe('round trips', () => {
   it('keeps currencies apart and unknown fees unknown', () => {
     expect(total(offer(), back({ taxes: { amountMinor: 5000, currency: 'JPY', scope: 'total' } }))).toMatchObject({ overallMinor: null, fees: [{ currency: 'USD' }, { currency: 'JPY' }] })
     expect(total(offer(), back({ taxes: null }))).toMatchObject({ fees: null, overallMinor: null })
-    expect(total(offer(), back({ programName: 'United MileagePlus' }))).toBeNull()
+    expect(total(offer(), back({ programName: 'Korean Air SKYPASS' }))).toBeNull()
   })
   it('picks the cheapest pair that can be booked', () => {
     const cheap = { milesPerPassenger: 20_000 }
-    expect(best([offer({ id: 'o1' }), offer({ id: 'full', seats: 0, ...cheap }), offer({ id: 'o2', milesPerPassenger: 50_000 })], [back({ id: 'b1' }), back({ id: 'ua', programName: 'United', ...cheap })])).toEqual(['o2', 'b1'])
+    expect(best([offer({ id: 'o1' }), offer({ id: 'full', seats: 0, ...cheap }), offer({ id: 'o2', milesPerPassenger: 50_000 })], [back({ id: 'b1' }), back({ id: 'ua', programName: 'Korean Air', ...cheap })])).toEqual(['o2', 'b1'])
     expect(best([offer()], [])).toBeNull()
   })
   it('never returns before arriving', () => {

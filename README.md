@@ -81,7 +81,8 @@ Rates live in `src/points/amex-us-partners.json`, checked 2026-12-26 against [Am
 - Delta and JetBlue transfers add Amex's fee of $0.0006 per point, up to $99.
 - Finnair Plus is reached through British Airways, [at 1:1](https://www.finnair.com/us-en/finnair-plus/buy--transfer-or-exchange-avios/transfer-avios-between-loyalty-programmes).
 - A deal is **good** at 1.3 times the lowest value you accept per point (1.5¢ unless you change it), **fair** at or above it, and **pay cash** below it.
-- Programs not on the list show no Amex price. No other indirect transfers are assumed.
+- Alaska, American, Etihad, Japan Airlines, Southwest, TAP, Turkish and United are reached through Marriott Bonvoy: [3:1, plus 5,000 miles per 60,000 points](https://www.marriott.com/loyalty/redeem/travel/points-to-miles.mi). United gets 10,000, American gets none.
+- Programs not on the list show no Amex price. No other indirect routes are assumed.
 
 ## Not included
 

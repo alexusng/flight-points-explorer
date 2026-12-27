@@ -57,7 +57,7 @@ export function OptionSummary({ item, passengers, fare, minCents }: OptionProps)
         <span className="col-span-2 text-sm text-warn">Last seen {describeAge(offer.observedAt)}</span>
       )}
       <VerdictTag verdict={verdict} />
-      {partner?.via && <span className="col-span-2 text-sm text-muted">Transfer through {partner.via}</span>}
+      {partner?.via && <span className="col-span-2 text-sm text-muted">Transfer through {partner.via}{partner.relay && ', which can take days'}</span>}
       {cost && cost.exciseFeeMinor > 0 && (
         <span className="col-span-2 text-sm text-muted">Plus {formatMoney(cost.exciseFeeMinor, 'USD')} Amex transfer fee</span>
       )}
@@ -115,14 +115,14 @@ export function OptionDetails({ item, passengers, fare, minCents, open, ticks, o
             </p>
           )}
           {!partner && (
-            <p>Amex has no transfer to {offer.programName} on our list, so there is no Amex price. You would need miles there already.</p>
+            <p>We know no way to turn Amex points into {offer.programName} miles, so there is no Amex price. You would need miles there already.</p>
           )}
           <dl>
             {totalMiles !== null && <Line label={`Miles for ${passengers}`}>{n(totalMiles)}</Line>}
             {cost && partner && (
               <>
                 <Line label="Miles you already have">{n(existingMiles)}</Line>
-                <Line label="Transfer rate (Amex : miles)">{partner.amexUnits} : {partner.partnerUnits}</Line>
+                <Line label="Transfer rate (Amex : miles)">{partner.amexUnits} : {partner.partnerUnits}{partner.relay && partner.relay.blockBonus > 0 && `, plus ${n(partner.relay.blockBonus)} per ${n(partner.relay.blockPoints)}`}</Line>
                 <Line label="Full price in Amex points">{points(cost.grossBase)}</Line>
                 {bonusBps > 0 && <Line label={`Full price with your ${bonusBps / 100}% bonus`}>{points(cost.gross)}</Line>}
                 {bonusBps > 0 && <Line label="To transfer without the bonus">{points(cost.incrementalBase)}</Line>}
@@ -143,7 +143,7 @@ export function OptionDetails({ item, passengers, fare, minCents, open, ticks, o
               <p>
                 Rounded up to {n(partner.increment ?? 1)}-point steps. Rates checked {PARTNER_DATA.verifiedDate} with{' '}
                 {PARTNER_DATA.sources.map((s, i) => (
-                  <span key={s.url}>{i > 0 && ' and '}<a href={s.url} target="_blank" rel="noreferrer">{s.name}</a></span>
+                  <span key={s.url}>{i > 0 && (i === PARTNER_DATA.sources.length - 1 ? ' and ' : ', ')}<a href={s.url} target="_blank" rel="noreferrer">{s.name}</a></span>
                 ))}.
                 {bonusBps > 0 && ' You entered the bonus yourself, so confirm it with Amex.'}
               </p>

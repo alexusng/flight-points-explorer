@@ -109,7 +109,7 @@ export function SearchForm({ query, errors, onChange, onSubmit }: Props) {
         <div className="flex flex-wrap gap-x-6 pt-1">
           <Check label="Nonstop only" checked={query.nonstop} onChange={(nonstop) => update({ nonstop })} />
           {!query.programs.length && (
-            <Check label="Amex partners only" checked={query.amexOnly} onChange={(amexOnly) => update({ amexOnly })} />
+            <Check label="Bookable with Amex points" checked={query.amexOnly} onChange={(amexOnly) => update({ amexOnly })} />
           )}
         </div>
       </details>

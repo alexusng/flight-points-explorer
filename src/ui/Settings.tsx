@@ -60,7 +60,7 @@ export function Settings({ prefs, onChange, onClear }: {
         <p className="mt-1 text-sm text-muted">
           Add miles you already have, or a transfer bonus Amex is offering you. Rates checked {PARTNER_DATA.verifiedDate} with{' '}
           {PARTNER_DATA.sources.map((s, i) => (
-            <span key={s.url}>{i > 0 && ' and '}<a href={s.url} target="_blank" rel="noreferrer">{s.name}</a></span>
+            <span key={s.url}>{i > 0 && (i === PARTNER_DATA.sources.length - 1 ? ' and ' : ', ')}<a href={s.url} target="_blank" rel="noreferrer">{s.name}</a></span>
           ))}. Your account may differ.
         </p>
         <ul className="mt-3 divide-y divide-line">

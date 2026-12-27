@@ -48,10 +48,10 @@ test('checks the form and fits the screen', async ({ page }, info) => {
 
 test('imports results, groups one flight and ranks unknown prices last', async ({ page }, info) => {
   await importText(page, '```json\n' + file(
-    offer({ programName: 'United MileagePlus', milesPerPassenger: 100 }),
+    offer({ programName: 'Korean Air SKYPASS', milesPerPassenger: 100 }),
     offer({ programName: 'Cathay Pacific Asia Miles', milesPerPassenger: 80000 }), offer()) + '\n```')
   await expect(page.getByRole('heading', { name: '1 flight for 1 traveler' })).toBeVisible()
-  await expect(page.locator('ol ul button')).toHaveText([/ANA.*60,000/, /Cathay.*100,000/, /United.*no Amex transfer/])
+  await expect(page.locator('ol ul button')).toHaveText([/ANA.*60,000/, /Cathay.*100,000/, /Korean.*no Amex transfer/])
   await expect(page.getByRole('link', { name: 'Seats.aero', exact: true })).toHaveAttribute('href', 'https://seats.aero')
   await page.locator('ol ul button').first().click()
   await page.getByLabel(/Cash price/).fill('1300')
@@ -330,12 +330,12 @@ test('sorts and filters several flights', async ({ page }, info) => {
     offer({ arrivalAt: `${inDays(21)}T14:20`, durationMinutes: 800, stops: 0 }),
     offer({ programName: 'Air Canada Aeroplan', milesPerPassenger: 75000 }),
     offer({ flightNumber: 'SA7', operatingCarrier: 'Sample Air', cabin: 'economy', milesPerPassenger: 30000, programName: 'Aeromexico Rewards', departureAt: null, stops: 1 }),
-    offer({ flightNumber: 'SA9', operatingCarrier: 'Sample Air', cabin: 'first', departureDate: inDays(15), departureAt: `${inDays(15)}T08:00`, taxes: null, programName: 'United MileagePlus' })))
+    offer({ flightNumber: 'SA9', operatingCarrier: 'Sample Air', cabin: 'first', departureDate: inDays(15), departureAt: `${inDays(15)}T08:00`, taxes: null, programName: 'Korean Air SKYPASS' })))
   await expect(page.locator('#results-title')).toHaveText('3 flights for 1 traveler')
   await expect(page.getByText('Fewest points')).toHaveCount(1)
   await page.screenshot({ path: `test-results/results-${info.project.name}.png`, fullPage: true })
   await page.getByRole('button', { name: 'Date' }).click()
-  await expect(page.locator('ol ul button').first()).toContainText('United')
+  await expect(page.locator('ol ul button').first()).toContainText('Korean')
   await page.getByText('Filters', { exact: true }).click()
   await page.getByRole('combobox', { name: 'Airlines' }).selectOption('Example Air')
   await expect(page.locator('#results-title')).toHaveText('1 flight for 1 traveler')
@@ -343,7 +343,7 @@ test('sorts and filters several flights', async ({ page }, info) => {
   await expect(page.locator('#results-title')).toHaveText('3 flights for 1 traveler')
   await page.screenshot({ path: `test-results/filters-${info.project.name}.png` })
   await page.getByRole('button', { name: 'Remove Example Air' }).click()
-  await page.getByLabel('Amex partners only').check()
+  await page.getByLabel('Bookable with Amex points').check()
   await page.getByRole('combobox', { name: 'Cabin' }).selectOption('economy')
   await expect(page.locator('#results-title')).toHaveText('1 flight for 1 traveler')
   await noSidewaysScroll(page)
@@ -498,4 +498,17 @@ test('says so in the flight details when saving fails', async ({ page }) => {
   await page.getByLabel(/Cash price/).fill('900')
   await expect(page.getByRole('dialog').getByRole('alert')).toContainText('could not save')
   await expect(page.getByRole('dialog').getByText(/¢ per point/)).toBeVisible()
+})
+
+test('prices Alaska through Marriott and explains both steps', async ({ page }, info) => {
+  await importText(page, file(offer({ programName: 'Alaska Atmos Rewards', milesPerPassenger: 7500, taxes: { amount: 25.6, currency: 'USD', scope: 'per_person' } })))
+  await expect(page.locator('ol ul button')).toContainText('23,000')
+  await expect(page.locator('ol ul button')).toContainText('Transfer through Marriott Bonvoy, which can take days')
+  await page.locator('ol ul button').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByText('Transfer checklist').click()
+  await expect(dialog.getByLabel(/move 22,500 points to Alaska Atmos Rewards. Check that you will get 7,500 miles/)).toBeVisible()
+  expect(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0)
+  await dialog.getByText('Transfer checklist').scrollIntoViewIfNeeded()
+  await page.screenshot({ path: `test-results/alaska-${info.project.name}.png` })
 })

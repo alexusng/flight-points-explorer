@@ -1,5 +1,8 @@
 import data from './amex-us-partners.json'
 
+/** A second transfer, from a hotel program that Amex points reach 1:1, with bonus miles for each full block. */
+export type Relay = { minPoints: number; blockPoints: number; blockBonus: number }
+
 export type Program = {
   id: string
   name: string
@@ -12,11 +15,17 @@ export type Program = {
   exciseFee: boolean
   /** Set when Amex has no direct transfer and points must pass through another program. */
   via: string | null
+  /** Set when the second step has its own rate, which `amexUnits` and `partnerUnits` then describe. */
+  relay?: Relay
   note: string | null
   aliases: string[]
 }
 
-export const PARTNERS: readonly Program[] = data.programs
+const relayNote = (relay: Relay) =>
+  `Two steps: Amex to Marriott Bonvoy at 1:1, then Marriott to the airline at 3:1${relay.blockBonus ? `, plus ${relay.blockBonus.toLocaleString('en-US')} miles for every ${relay.blockPoints.toLocaleString('en-US')} points` : ''}. ` +
+  'The second step often takes 2 to 5 days and can take two weeks, so the seat may be gone. It also uses far more points than a direct partner.'
+
+export const PARTNERS: readonly Program[] = data.programs.map((p: Program) => (p.relay ? { ...p, note: relayNote(p.relay) } : p))
 export const PARTNER_DATA = {
   verifiedDate: data.verifiedDate,
   sources: data.sources,

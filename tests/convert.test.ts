@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { amexNeeded, type TransferTerms } from '../src/points/convert'
+import { amexNeeded, milesCredited, relayPointsNeeded, hasRelay, type TransferTerms } from '../src/points/convert'
 import { exciseFeeMinor, findPartner, PARTNERS } from '../src/points/partners'
 import { centsPerPoint } from '../src/points/value'
 
@@ -27,8 +27,7 @@ describe('amexNeeded', () => {
       for (const bonus of [0, 1500, 3000]) {
         for (let miles = 1; miles < 200_000; miles += 1777) {
           const { amexPoints } = amexNeeded(miles, p, bonus)
-          const credited = (points: number) =>
-            Number((BigInt(points) * BigInt(p.partnerUnits) * BigInt(10_000 + bonus)) / (BigInt(p.amexUnits) * 10_000n))
+          const credited = (points: number) => milesCredited(points, p, bonus)
           expect(credited(amexPoints)).toBeGreaterThanOrEqual(miles)
           if (amexPoints > p.minTransfer!) expect(credited(amexPoints - p.increment!)).toBeLessThan(miles)
         }
@@ -48,11 +47,11 @@ describe('amexNeeded', () => {
 })
 
 describe('partners', () => {
-  it('has 17 programs whose aliases are unambiguous', () => {
-    expect(PARTNERS).toHaveLength(17)
+  it('has 25 programs whose aliases are unambiguous', () => {
+    expect(PARTNERS).toHaveLength(25)
     for (const p of PARTNERS) for (const n of [p.name, p.id, ...p.aliases]) expect(findPartner(n)?.id).toBe(p.id)
   })
-  it.each(['United MileagePlus', 'American AAdvantage', 'Alaska Atmos Rewards', 'Avios', 'Virgin Australia Velocity', ''])(
+  it.each(['Korean Air SKYPASS', 'Avios', 'Virgin Australia Velocity', ''])(
     'does not claim a transfer to %s', (name) => expect(findPartner(name)).toBeNull())
 })
 
@@ -62,6 +61,23 @@ describe('researched transfer terms', () => {
     ['Iberia Avios', 34_000, 34_000], ['JetBlue TrueBlue', 10_100, 12_750], ['Finnair Plus', 62_500, 63_000],
     ['Emirates Skywards', 72_500, 91_000], ['Cathay Pacific Asia Miles', 89_000, 112_000], ['Aeromexico Rewards', 30_000, 19_000],
   ])('%s: %i miles', (name, miles, want) => expect(need(name, miles)).toBe(want))
+  it.each([
+    ['Alaska Atmos Rewards', 7_500, 23_000], ['Alaska Atmos Rewards', 25_000, 60_000], ['Alaska Atmos Rewards', 21_000, 60_000],
+    ['Alaska Atmos Rewards', 32_500, 83_000], ['Alaska Atmos Rewards', 50_000, 120_000], ['Alaska Atmos Rewards', 100, 3_000],
+    ['United MileagePlus', 30_000, 60_000], ['American AAdvantage', 25_000, 75_000],
+  ])('through Marriott, %s: %i miles', (name, miles, want) => expect(need(name, miles)).toBe(want))
+  it('applies an Amex bonus to the Marriott points, not to the airline miles', () => {
+    const alaska = findPartner('Alaska')!
+    expect(amexNeeded(25_000, alaska, 2500).amexPoints).toBe(48_000)
+    expect(milesCredited(48_000, alaska, 2500)).toBe(25_000)
+  })
+  it('moves the fewest Marriott points that are enough', () => {
+    for (const p of PARTNERS.filter(hasRelay)) for (let miles = 1001; miles < 90_000; miles += 997) {
+      const points = relayPointsNeeded(miles, p)
+      expect(milesCredited(points, p)).toBeGreaterThanOrEqual(miles)
+      expect(milesCredited(points - 1, p)).toBeLessThan(miles)
+    }
+  })
   it('charges the excise fee only on US airlines, up to $99', () => {
     const fee = (name: string, points: number) => exciseFeeMinor(findPartner(name)!, points)
     expect([fee('Delta SkyMiles', 50_000), fee('JetBlue TrueBlue', 250), fee('Delta SkyMiles', 165_000), fee('Delta SkyMiles', 400_000), fee('ANA Mileage Club', 50_000)])

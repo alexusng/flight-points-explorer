@@ -149,7 +149,7 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
         </div>
         <div className="flex flex-wrap gap-x-6 pt-1">
           <Check label="Nonstop only" checked={filters.nonstopOnly} onChange={(nonstopOnly) => update({ nonstopOnly })} />
-          <Check label="Amex partners only" checked={filters.transferableOnly} onChange={(transferableOnly) => update({ transferableOnly })} />
+          <Check label="Bookable with Amex points" checked={filters.transferableOnly} onChange={(transferableOnly) => update({ transferableOnly })} />
           {(prefs.amexBalance !== null || filters.affordableOnly) && (
             <Check label="Within my balance" checked={filters.affordableOnly} onChange={(affordableOnly) => update({ affordableOnly })} />
           )}

@@ -35,7 +35,7 @@ describe('evaluate', () => {
     expect(run(offer(), bonus(null, 'delta')).cost?.gross.amexPoints).toBe(60_000)
   })
   it('gives no cost without a partner or a price', () => {
-    expect(run(offer({ programName: 'United MileagePlus' })).cost).toBeNull()
+    expect(run(offer({ programName: 'Korean Air SKYPASS' })).cost).toBeNull()
     expect(run(offer({ milesPerPassenger: null })).cost).toBeNull()
   })
   it.each([[null, 'unknown'], [1, 'too_few'], [2, 'enough']] as const)('checks %s seats for 2 travelers', (seats, want) =>
@@ -45,7 +45,7 @@ describe('evaluate', () => {
 describe('sorting, filtering, grouping', () => {
   const ids = (items: { offer: AwardOffer }[]) => items.map((i) => i.offer.id)
   it('puts unknown costs last', () => {
-    const items = [offer({ id: 'x', programName: 'United' }), offer({ id: 'y', milesPerPassenger: null }), offer({ id: 'z' })].map((o) => run(o))
+    const items = [offer({ id: 'x', programName: 'Korean Air' }), offer({ id: 'y', milesPerPassenger: null }), offer({ id: 'z' })].map((o) => run(o))
     expect(ids(sortResults(items, 'amex'))[0]).toBe('z')
     expect(ids(sortResults(items, 'miles')).at(-1)).toBe('y')
   })
@@ -72,7 +72,7 @@ describe('sorting, filtering, grouping', () => {
     expect(ids(sortResults(items, key))[0]).toBe('ok')
   })
   it('keeps non-transferable results until asked, and never treats unknown as affordable', () => {
-    const items = [offer({ id: 'a' }), offer({ id: 'u', programName: 'United' })].map((o) => run(o, { amexBalance: 60_000 }))
+    const items = [offer({ id: 'a' }), offer({ id: 'u', programName: 'Korean Air' })].map((o) => run(o, { amexBalance: 60_000 }))
     expect(applyFilters(items, NO_FILTERS)).toHaveLength(2)
     expect(ids(applyFilters(items, { ...NO_FILTERS, transferableOnly: true }))).toEqual(['a'])
     expect(ids(applyFilters(items, { ...NO_FILTERS, affordableOnly: true }))).toEqual(['a'])
@@ -88,7 +88,7 @@ describe('sorting, filtering, grouping', () => {
     const items = [
       offer({ id: 'ok', operatingCarrier: 'Air Canada, ANA', stops: 0 }), offer({ id: 'airline', operatingCarrier: 'Air Canada', stops: 0 }),
       offer({ id: 'stops', operatingCarrier: 'ANA', stops: 1 }), offer({ id: 'cabin', operatingCarrier: 'ANA', stops: 0, cabin: 'first' }),
-      offer({ id: 'program', operatingCarrier: 'ANA', stops: 0, programName: 'United MileagePlus' }),
+      offer({ id: 'program', operatingCarrier: 'ANA', stops: 0, programName: 'Korean Air SKYPASS' }),
     ].map((o) => run(o))
     expect(ids(applyFilters(items, filtersFor({ ...query, airlines: ['ANA'], nonstop: true, cabin: 'business', amexOnly: true })))).toEqual(['ok'])
   })
@@ -136,7 +136,7 @@ describe('verdict and overall cost', () => {
   })
   it('gives no verdict on missing facts', () => {
     expect(verdict(100_000, offer({ taxes: null })).kind).toBe('unknown')
-    expect(verdict(100_000, offer({ programName: 'United' })).kind).toBe('unknown')
+    expect(verdict(100_000, offer({ programName: 'Korean Air' })).kind).toBe('unknown')
   })
   it('ranks high fees below a few more points', () => {
     const tax = (amountMinor: number, currency = 'USD') => ({ taxes: { amountMinor, currency, scope: 'total' as const } })
@@ -161,12 +161,19 @@ describe('transfer checklist', () => {
     expect(text).toContain('Transfer 60,000 points to British Airways')
     expect(text).toMatch(/Move 60,000 Avios from British Airways.* to Finnair Plus/)
   })
+  it('explains both steps through Marriott', () => {
+    const text = steps({ programName: 'Alaska Mileage Plan', milesPerPassenger: 70_000 }, { programMiles: { alaska: 5_000 } })
+    expect(text).toContain('Transfer 165,000 points to Marriott Bonvoy')
+    expect(text).toContain('move 165,000 points to Alaska Mileage Plan. Check that you will get 65,000 miles. Send 60,000 at a time')
+    expect(text).toContain('can take two weeks')
+    expect(text).not.toContain('Avios')
+  })
   it('says not to transfer when miles already cover it', () =>
     expect(steps({}, { programMiles: { ana: 60_000 } })).toContain('do not transfer anything'))
   it('says to stop when the balance is too low', () =>
     expect(steps({}, { amexBalance: 10_000 })).toMatch(/^You are 50,000 Amex points short. Do not transfer/))
   it('is empty without an Amex price, or when the flight cannot be booked', () => {
-    for (const change of [{ programName: 'United' }, { seats: 0 }, { departureDate: '2027-01-09' }]) expect(steps(change)).toBe('')
+    for (const change of [{ programName: 'Korean Air' }, { seats: 0 }, { departureDate: '2027-01-09' }]) expect(steps(change)).toBe('')
   })
 })
 

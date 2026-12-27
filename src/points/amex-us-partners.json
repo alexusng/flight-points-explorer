@@ -10,6 +10,10 @@
     {
       "name": "Frequent Miler",
       "url": "https://frequentmiler.com/amex-transfer-partners/"
+    },
+    {
+      "name": "Marriott",
+      "url": "https://www.marriott.com/loyalty/redeem/travel/points-to-miles.mi"
     }
   ],
   "exciseFee": {
@@ -299,6 +303,190 @@
         "virgin",
         "virginatlantic",
         "virgin points"
+      ]
+    },
+    {
+      "id": "alaska",
+      "name": "Alaska Atmos Rewards",
+      "amexUnits": 3,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFee": false,
+      "via": "Marriott Bonvoy",
+      "note": null,
+      "relay": {
+        "minPoints": 3000,
+        "blockPoints": 60000,
+        "blockBonus": 5000
+      },
+      "aliases": [
+        "atmos rewards",
+        "atmos",
+        "alaska",
+        "alaska airlines",
+        "alaska mileage plan",
+        "alaska airlines mileage plan",
+        "mileage plan"
+      ]
+    },
+    {
+      "id": "american",
+      "name": "American AAdvantage",
+      "amexUnits": 3,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFee": false,
+      "via": "Marriott Bonvoy",
+      "note": null,
+      "relay": {
+        "minPoints": 3000,
+        "blockPoints": 60000,
+        "blockBonus": 0
+      },
+      "aliases": [
+        "aadvantage",
+        "american",
+        "american airlines",
+        "american airlines aadvantage"
+      ]
+    },
+    {
+      "id": "etihad",
+      "name": "Etihad Guest",
+      "amexUnits": 3,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFee": false,
+      "via": "Marriott Bonvoy",
+      "note": null,
+      "relay": {
+        "minPoints": 3000,
+        "blockPoints": 60000,
+        "blockBonus": 5000
+      },
+      "aliases": [
+        "etihad",
+        "etihad airways"
+      ]
+    },
+    {
+      "id": "jal",
+      "name": "Japan Airlines Mileage Bank",
+      "amexUnits": 3,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFee": false,
+      "via": "Marriott Bonvoy",
+      "note": null,
+      "relay": {
+        "minPoints": 3000,
+        "blockPoints": 60000,
+        "blockBonus": 5000
+      },
+      "aliases": [
+        "jal",
+        "japan airlines",
+        "jal mileage bank"
+      ]
+    },
+    {
+      "id": "southwest",
+      "name": "Southwest Rapid Rewards",
+      "amexUnits": 3,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFee": false,
+      "via": "Marriott Bonvoy",
+      "note": null,
+      "relay": {
+        "minPoints": 3000,
+        "blockPoints": 60000,
+        "blockBonus": 5000
+      },
+      "aliases": [
+        "rapid rewards",
+        "southwest",
+        "southwest airlines"
+      ]
+    },
+    {
+      "id": "tap",
+      "name": "TAP Miles&Go",
+      "amexUnits": 3,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFee": false,
+      "via": "Marriott Bonvoy",
+      "note": null,
+      "relay": {
+        "minPoints": 3000,
+        "blockPoints": 60000,
+        "blockBonus": 5000
+      },
+      "aliases": [
+        "tap",
+        "tap air portugal",
+        "miles go",
+        "tap air portugal miles go"
+      ]
+    },
+    {
+      "id": "turkish",
+      "name": "Turkish Miles&Smiles",
+      "amexUnits": 3,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFee": false,
+      "via": "Marriott Bonvoy",
+      "note": null,
+      "relay": {
+        "minPoints": 3000,
+        "blockPoints": 60000,
+        "blockBonus": 5000
+      },
+      "aliases": [
+        "turkish",
+        "turkish airlines",
+        "miles smiles",
+        "miles and smiles",
+        "turkish airlines miles smiles"
+      ]
+    },
+    {
+      "id": "united",
+      "name": "United MileagePlus",
+      "amexUnits": 3,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFee": false,
+      "via": "Marriott Bonvoy",
+      "note": null,
+      "relay": {
+        "minPoints": 3000,
+        "blockPoints": 60000,
+        "blockBonus": 10000
+      },
+      "aliases": [
+        "mileageplus",
+        "united",
+        "united airlines",
+        "united airlines mileageplus"
       ]
     }
   ]
