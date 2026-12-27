@@ -1,7 +1,10 @@
+import { todayLocal } from './domain/dates'
+import { flightKey } from './domain/flight'
 import { activeBonusBps, type Preferences } from './preferences'
 import { amexNeeded, type Transfer } from './points/convert'
 import { exciseFeeMinor, findPartner, type Program } from './points/partners'
-import type { AwardOffer, Cabin } from './domain/types'
+import { totalTaxesMinor } from './points/value'
+import type { AwardOffer, Cabin, SearchQuery } from './domain/types'
 
 export type Evaluated = {
   offer: AwardOffer
@@ -19,10 +22,14 @@ export type Evaluated = {
     exciseFeeMinor: number
     grossExciseFeeMinor: number
   } | null
+  /** Everything paid in cash by the whole party. Amex's fee is in USD, so it is only added to USD taxes. */
+  fees: { amountMinor: number; currency: string } | null
   seatCheck: 'enough' | 'too_few' | 'unknown'
+  /** False when the seats are known to be too few, or the flight has left. */
+  bookable: boolean
 }
 
-export function evaluate(offer: AwardOffer, passengers: number, prefs: Preferences, today?: string): Evaluated {
+export function evaluate(offer: AwardOffer, passengers: number, prefs: Preferences, today = todayLocal()): Evaluated {
   const partner = findPartner(offer.programName)
   const totalMiles = offer.milesPerPassenger === null ? null : offer.milesPerPassenger * passengers
   const existingMiles = partner ? (prefs.programMiles[partner.id] ?? 0) : 0
@@ -44,7 +51,13 @@ export function evaluate(offer: AwardOffer, passengers: number, prefs: Preferenc
       grossExciseFeeMinor: exciseFeeMinor(partner, gross.amexPoints),
     }
   }
-  return { offer, partner, totalMiles, existingMiles, bonusBps, cost, seatCheck }
+  const taxTotal = totalTaxesMinor(offer.taxes, passengers)
+  const fees = offer.taxes === null || taxTotal === null ? null : {
+    amountMinor: taxTotal + (offer.taxes.currency === 'USD' ? cost?.exciseFeeMinor ?? 0 : 0),
+    currency: offer.taxes.currency,
+  }
+  const bookable = seatCheck !== 'too_few' && offer.departureDate >= today
+  return { offer, partner, totalMiles, existingMiles, bonusBps, cost, fees, seatCheck, bookable }
 }
 
 export type SortKey = 'amex' | 'miles' | 'fees' | 'date'
@@ -62,11 +75,18 @@ export const NO_FILTERS: Filters = {
   cabin: 'all', programs: [], airlines: [], nonstopOnly: false, affordableOnly: false, transferableOnly: false,
 }
 
+/** What was asked for in the search, enforced here instead of trusting the assistant to do it. */
+export const filtersFor = ({ cabin, programs, airlines, nonstop, amexOnly }: SearchQuery): Filters => ({
+  ...NO_FILTERS, cabin: cabin === 'any' ? 'all' : cabin, programs, airlines, nonstopOnly: nonstop, transferableOnly: amexOnly,
+})
+
+export const carriers = (offer: AwardOffer): string[] => offer.operatingCarrier?.split(', ') ?? []
+
 export function applyFilters(items: Evaluated[], filters: Filters): Evaluated[] {
   return items.filter(({ offer, partner, cost }) =>
     (filters.cabin === 'all' || offer.cabin === filters.cabin) &&
     (!filters.programs.length || filters.programs.includes(offer.programName)) &&
-    (!filters.airlines.length || (offer.operatingCarrier !== null && filters.airlines.includes(offer.operatingCarrier))) &&
+    (!filters.airlines.length || carriers(offer).some((name) => filters.airlines.includes(name))) &&
     (!filters.nonstopOnly || offer.stops === 0) &&
     (!filters.transferableOnly || partner !== null) &&
     (!filters.affordableOnly || cost?.shortfall === 0),
@@ -87,7 +107,7 @@ const byDate = (a: Evaluated, b: Evaluated) =>
 
 /** Amounts are only compared within one currency; currencies are kept in separate runs. */
 function byFees(a: Evaluated, b: Evaluated): number {
-  const [x, y] = [a.offer.taxes, b.offer.taxes]
+  const [x, y] = [a.fees, b.fees]
   if (x && y && x.currency !== y.currency) return x.currency.localeCompare(y.currency)
   return compareNullable(x?.amountMinor, y?.amountMinor)
 }
@@ -99,22 +119,17 @@ const COMPARATORS: Record<SortKey, (a: Evaluated, b: Evaluated) => number> = {
   date: byDate,
 }
 
+/** Options that cannot be booked come last, whatever the sort. */
 export function sortResults(items: Evaluated[], key: SortKey): Evaluated[] {
   return [...items].sort((a, b) =>
-    COMPARATORS[key](a, b) || byAmex(a, b) || byDate(a, b) || a.offer.id.localeCompare(b.offer.id))
-}
-
-function flightKey({ offer }: Evaluated): string {
-  const { operatingCarrier, flightNumber, departureAt, origin, destination, cabin, id } = offer
-  if (!operatingCarrier || !flightNumber || !departureAt) return `offer:${id}`
-  return ['flight', operatingCarrier, flightNumber, origin, destination, departureAt, cabin].join('|').toUpperCase()
+    Number(b.bookable) - Number(a.bookable) || COMPARATORS[key](a, b) || byAmex(a, b) || byDate(a, b) || a.offer.id.localeCompare(b.offer.id))
 }
 
 /** Groups one physical flight and cabin across programs. Order follows each group's best option. */
 export function groupByFlight(sorted: Evaluated[]): Evaluated[][] {
   const groups = new Map<string, Evaluated[]>()
   for (const item of sorted) {
-    const key = flightKey(item)
+    const key = flightKey(item.offer) ?? `offer:${item.offer.id}`
     const group = groups.get(key)
     if (group) group.push(item)
     else groups.set(key, [item])

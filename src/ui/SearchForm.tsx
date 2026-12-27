@@ -5,6 +5,7 @@ import { addDays, todayLocal } from '../domain/dates'
 import { HORIZON_DAYS, MAX_PASSENGERS, type FieldErrors } from '../domain/search'
 import { CABIN_LABELS, CABINS, type SearchQuery } from '../domain/types'
 import { PARTNERS } from '../points/partners'
+import { DateRange } from './DateRange'
 import { Check, Picker } from './Picker'
 
 type Props = {
@@ -73,12 +74,10 @@ export function SearchForm({ query, errors, onChange, onSubmit }: Props) {
         {airport('destination', 'To')}
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {field('startDate', 'Earliest departure',
-          <input {...control('startDate')} type="date" min={today} max={last} value={query.startDate}
-            onChange={(e) => update({ startDate: e.target.value })} />)}
-        {field('endDate', 'Latest departure',
-          <input {...control('endDate')} type="date" min={query.startDate || today} max={last} value={query.endDate}
-            onChange={(e) => update({ endDate: e.target.value })} />)}
+        <div className="col-span-2">
+          <DateRange id="startDate" min={today} max={last} start={query.startDate} end={query.endDate}
+            error={errors.startDate ?? errors.endDate} onChange={({ start, end }) => update({ startDate: start, endDate: end })} />
+        </div>
         {field('cabin', 'Cabin',
           <select {...control('cabin')} value={query.cabin}
             onChange={(e) => update({ cabin: e.target.value as SearchQuery['cabin'] })}>

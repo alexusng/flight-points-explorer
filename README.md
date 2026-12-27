@@ -7,12 +7,14 @@ A personal, installable web app that shows what an award flight costs in US Amex
 The app does not search airlines itself. You bring the results:
 
 1. Enter a trip. **More options** narrows it to certain airlines, programs or nonstop flights.
-2. Press **Copy and open Claude** or **Copy and open ChatGPT**, and paste the prompt. The assistant needs the [Seats.aero connector](https://seats.aero/mcp). No Seats.aero account is needed for departures in the next 60 days.
+2. Press **Copy and open Claude** or **Copy and open ChatGPT**, and paste the prompt. The assistant needs the [Seats.aero connector](https://seats.aero/mcp), switched on in that chat; without it the reply has no flights. **First time? Connect Seats.aero** has the setup links. No Seats.aero account is needed for departures in the next 60 days.
 3. Copy the whole reply and press **Paste reply** in the app.
 
 If the list looks short, use **Get more results** at the bottom, or start a new search and tick **Add to my current results**.
 
-The assistant can make mistakes, and Seats.aero data is cached. Check the seat with the airline before you transfer points.
+The assistant only fetches and copies. Filtering, sorting, removing repeats, matching airline and program names, and all points math happen in the app's own code.
+
+The assistant can still make mistakes, and Seats.aero data is cached. Check the seat with the airline before you transfer points.
 
 To write a file by hand, follow [`public/example-awards.json`](public/example-awards.json). Assistants use a shorter row format, defined in `src/import/prompt.ts`. Both are checked in `src/import/parse.ts`. Use `null` for anything unknown.
 
@@ -62,7 +64,7 @@ To roll back, run `git revert HEAD` and push.
 
 ## Privacy
 
-- Points, miles and bonuses are in `localStorage`; imports are in `sessionStorage`. Settings → Clear everything removes both.
+- Points, miles, bonuses, your last search and imported results are in `localStorage`, and stay after you close the app. Settings → Clear everything removes them.
 - Browser storage is shared by every site on the same `YOUR_USERNAME.github.io` address, so only publish code you trust there.
 - The page's security policy stops it from sending data to other sites. The offline cache holds only the app's own files.
 

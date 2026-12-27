@@ -103,9 +103,78 @@ describe('compact rows', () => {
   })
 })
 
+describe('partly readable replies', () => {
+  const base = EXAMPLE_IMPORT.offers[0]!
+  const read = (...offers: object[]) => parseImport(JSON.stringify({ ...EXAMPLE_IMPORT, offers }), NOW)
+  it('keeps good results and says what was skipped', () => {
+    const r = read(base, { ...base, departureAt: '5pm' }, { ...base, flightNumber: 'EX12' })
+    if (!r.ok) throw new Error(r.errors.join())
+    expect(r.result.offers.map((o) => o.flightNumber)).toEqual(['EX11', 'EX12'])
+    expect(r.result.warnings).toEqual([expect.stringMatching(/Skipped 1 of 3.*Result 2, departureAt/)])
+  })
+  it('skips only the short row of a compact reply', () => {
+    const r = parseImport(JSON.stringify({ version: 2, source: 'x', columns: ['programName', 'origin', 'destination', 'departureDate', 'cabin', 'milesPerPassenger', 'observedAt'],
+      rows: [['A', 'ORD', 'HND', '2027-02-10', 'first', 1, null], ['A', 'ORD']] }), NOW)
+    expect(r.ok && r.result.offers).toHaveLength(1)
+  })
+  it('accepts times with seconds', () => {
+    const r = read({ ...base, departureAt: '2027-02-10T17:00:00' })
+    expect(r.ok && r.result.offers[0]?.departureAt).toBe('2027-02-10T17:00')
+  })
+})
+
+describe('replies with no flights', () => {
+  const reply = (status?: string | null) => parseImport(JSON.stringify({ version: 2, status, source: 'Seats.aero', columns: COLUMNS, rows: [] }), NOW)
+  it.each([['no_connector', 'could not use Seats.aero, so'], ['failed', 'gave your assistant an error'], ['ok', 'Either'], [undefined, 'Either'], [null, 'Either']])(
+    'explains status %s', (status, text) =>
+      expect(reply(status)).toEqual({
+        ok: false, empty: text === 'Either' ? 'none' : 'not_searched', errors: [expect.stringContaining(text)] }))
+})
+
+describe('names', () => {
+  const read = (change: object) => {
+    const r = parseImport(JSON.stringify({ ...EXAMPLE_IMPORT, offers: [{ ...EXAMPLE_IMPORT.offers[0], ...change }] }), NOW)
+    if (!r.ok) throw new Error(r.errors.join())
+    return r.result.offers[0]!
+  }
+  it.each([
+    ['NH', 'ANA'], ['All Nippon Airways', 'ANA'], ['ANA (All Nippon Airways)', 'ANA'], ['United', 'United Airlines'], ['delta airlines', 'Delta Air Lines'],
+    ['AC / NH', 'Air Canada, ANA'], ['Air China', 'Air China'], ['Example Air', 'Example Air'],
+  ])('reads airline %s as %s', (from, to) => expect(read({ operatingCarrier: from }).operatingCarrier).toBe(to))
+  it.each([['J', 'business'], ['Premium Economy', 'premium_economy'], ['First Class', 'first']])('reads cabin %s as %s', (from, to) =>
+    expect(read({ cabin: from }).cabin).toBe(to))
+  it('uses one name per program', () => expect(read({ programName: 'aeroplan' }).programName).toBe('Air Canada Aeroplan'))
+  it('counts stops from the connections when they are missing', () => {
+    expect(read({ stops: null, connections: 'YYZ, NRT' }).stops).toBe(2)
+    expect(read({ stops: null, connections: 'YYZ/NRT' }).stops).toBe(2)
+    expect(read({ stops: null, connections: 'none' }).stops).toBeNull()
+    expect(read({ stops: null, connections: null }).stops).toBeNull()
+  })
+})
+
+describe('mergeImports', () => {
+  const base = EXAMPLE_IMPORT.offers[0]!
+  const read = (change: object) => {
+    const r = parseImport(JSON.stringify({ ...EXAMPLE_IMPORT, offers: [{ ...base, ...change }] }), NOW)
+    if (!r.ok) throw new Error(r.errors.join())
+    return r.result
+  }
+  const miles = (...changes: object[]) => mergeImports(changes.map(read)).offers.map((o) => o.milesPerPassenger)
+  it('replaces an older price, even when the program is named differently', () => {
+    expect(miles({ observedAt: null }, { observedAt: null, milesPerPassenger: 90000, programName: 'Aeroplan' })).toEqual([90000])
+    expect(miles({}, { observedAt: '2027-01-16T00:00:00Z', milesPerPassenger: 90000 })).toEqual([90000])
+  })
+  it('keeps both prices from the same check', () => expect(miles({}, { milesPerPassenger: 90000 })).toEqual([75000, 90000]))
+  it('keeps prices that may be for different flights', () => {
+    expect(miles({}, { milesPerPassenger: 90000, flightNumber: 'EX12' })).toHaveLength(2)
+    expect(miles({ flightNumber: null }, { flightNumber: null, observedAt: null, milesPerPassenger: 90000 })).toHaveLength(2)
+  })
+})
+
 describe('prompt limits', () => {
   it('states only the limits that were chosen', () => {
-    expect(buildPrompt(query)).not.toContain('Limits')
+    expect(buildPrompt(query)).not.toContain('its own setting')
+    expect(buildPrompt(query)).toContain('Do not sort, filter')
     const p = buildPrompt({ ...query, airlines: ['ANA', 'United Airlines'], nonstop: true, amexOnly: true })
     expect(p).toContain('operated by: ANA, United Airlines.')
     expect(p).toContain('Only nonstop flights.')

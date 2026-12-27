@@ -69,10 +69,107 @@ test('imports results, groups one flight and ranks unknown prices last', async (
   await expect(page.locator('ol ul button')).toHaveCount(3)
 })
 
+test('picks both dates in one popup', async ({ page }, info) => {
+  const label = (days: number) => new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+    .format(new Date(`${inDays(days)}T00:00`))
+  const day = (days: number) => page.getByRole('button', { name: label(days), exact: true })
+  const saved = () => page.evaluate(() => {
+    const { query } = JSON.parse(localStorage.getItem('points-explorer:draft') ?? '{}') as { query: { startDate: string; endDate: string } }
+    return [query.startDate, query.endDate]
+  })
+  const field = page.getByRole('button', { name: /Departure dates/ })
+  await field.click()
+  await expect(day(14)).toBeFocused()
+  await day(20).click()
+  await expect(page.getByText('Now tap the last day.')).toBeVisible()
+  await day(25).click()
+  await expect(day(22)).toHaveAttribute('aria-pressed', 'true')
+  expect(await page.getByRole('dialog').evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0)
+  await page.screenshot({ path: `test-results/dates-${info.project.name}.png` })
+  await page.getByRole('button', { name: 'Done' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(await saved()).toEqual([inDays(20), inDays(25)])
+  await noSidewaysScroll(page)
+
+  await field.click()
+  await day(30).click()
+  await day(28).click() // Earlier than the first tap, so it starts over.
+  await page.keyboard.press('ArrowRight')
+  await expect(day(29)).toBeFocused()
+  await page.getByRole('button', { name: 'Just this day' }).click()
+  expect(await saved()).toEqual([inDays(28), inDays(28)])
+
+  await field.click()
+  await day(40).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(await saved()).toEqual([inDays(28), inDays(28)])
+  await page.screenshot({ path: `test-results/dates-field-${info.project.name}.png` })
+})
+
+test('keeps the search and the results after the app is closed', async ({ page, context }) => {
+  await page.getByLabel('To', { exact: true }).fill('HND')
+  await page.getByLabel('Travelers').selectOption('4')
+  await page.reload()
+  await expect(page.getByLabel('To', { exact: true })).toHaveValue('HND')
+  await expect(page.getByLabel('Travelers')).toHaveValue('4')
+  await importText(page, file(offer({ seats: 4 })))
+  await page.getByRole('button', { name: 'New search' }).click()
+  await page.getByLabel('To', { exact: true }).fill('CDG')
+  await page.getByLabel('Add to my current results (1)').check()
+  const reopened = await context.newPage()
+  await reopened.goto(page.url())
+  await expect(reopened.getByLabel('To', { exact: true })).toHaveValue('CDG')
+  await expect(reopened.getByLabel('Add to my current results (1)')).toBeChecked()
+  await reopened.getByRole('button', { name: 'Results' }).click()
+  await expect(reopened.locator('#results-title')).toHaveText('1 flight for 4 travelers')
+})
+
+test('gives the top spot and the badge to a flight with enough seats', async ({ page }) => {
+  await importText(page, file(
+    offer({ seats: 1, milesPerPassenger: 50000 }), offer({ flightNumber: 'EX2', seats: 4 }), offer({ flightNumber: 'EX3', milesPerPassenger: 'lots' })))
+  await expect(page.getByText('Skipped 1 of 3 results')).toBeVisible()
+  await page.getByLabel('Travelers').selectOption('4')
+  await expect(page.locator('ol > li').filter({ hasText: 'Fewest points' })).toContainText('EX2')
+  await expect(page.locator('main section > ol > li').first()).toContainText('EX2')
+})
+
+test('applies the search limits itself, and keeps filters after a reload', async ({ page }) => {
+  await page.getByText('More options').click()
+  await page.getByRole('combobox', { name: 'Airlines' }).selectOption('ANA')
+  await page.getByLabel('Nonstop only').check()
+  await importText(page, file(
+    offer({ operatingCarrier: 'NH', stops: 0 }), offer({ operatingCarrier: 'United', flightNumber: 'UA1', stops: 0 }), offer({ operatingCarrier: 'ANA', flightNumber: 'NH2', stops: 1 })))
+  await expect(page.locator('#results-title')).toHaveText('1 flight for 1 traveler')
+  await expect(page.getByText('1 of 3 prices')).toBeVisible()
+  await page.getByText('Filters (2 on)').click()
+  await page.getByLabel('Nonstop only').uncheck()
+  await expect(page.locator('#results-title')).toHaveText('2 flights for 1 traveler')
+  await page.reload()
+  await expect(page.locator('#results-title')).toHaveText('2 flights for 1 traveler')
+  await page.getByRole('button', { name: 'New search' }).click()
+  await page.getByLabel('Add to my current results (3)').check()
+  await importText(page, file(offer({ operatingCarrier: 'United', flightNumber: 'UA3', stops: 0 })))
+  await expect(page.locator('#results-title')).toHaveText('4 flights for 1 traveler')
+})
+
+test('a reply with no flights explains why and keeps earlier results', async ({ page }, info) => {
+  await importText(page, file(offer()))
+  await page.getByRole('button', { name: 'New search' }).click()
+  await importText(page, JSON.stringify({ version: 2, source: 'Seats.aero', columns: ['programName'], rows: [] }))
+  await expect(page.getByRole('alert')).toContainText('could not use Seats.aero')
+  await expect(page.getByRole('link', { name: 'add the Seats.aero plugin' }).last()).toBeVisible()
+  await noSidewaysScroll(page)
+  await page.screenshot({ path: `test-results/empty-${info.project.name}.png`, fullPage: true })
+  await page.reload()
+  await page.getByRole('button', { name: 'Results' }).click()
+  await expect(page.locator('#results-title')).toHaveText('1 flight for 1 traveler')
+})
+
 test('a bad import explains itself', async ({ page }) => {
   await importText(page, file(offer({ milesPerPassenger: 'lots', bookingUrl: 'javascript:alert(1)' })))
-  await expect(page.getByRole('alert')).toContainText('offers.0.milesPerPassenger')
-  await expect(page.getByRole('alert')).toContainText('offers.0.bookingUrl')
+  await expect(page.getByRole('alert')).toContainText('Result 1, milesPerPassenger')
+  await expect(page.getByRole('alert')).toContainText('Result 1, bookingUrl')
   await expect(page.locator('#results-title')).toHaveCount(0)
 })
 
@@ -172,10 +269,10 @@ test('sorts and filters several flights', async ({ page }, info) => {
   await noSidewaysScroll(page)
 })
 
-for (const [name, url] of [['Claude', 'https://claude.ai/new'], ['ChatGPT', 'https://chatgpt.com/']] as const) {
+for (const [name, url] of [['Claude', 'https://claude.ai/new'], ['ChatGPT', 'https://chatgpt.com/#native']] as const) {
   test(`copies the prompt and opens ${name}`, async ({ page, context }, info) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-    await context.route(url, (route) => route.fulfill({ body: 'stub', contentType: 'text/html' }))
+    await context.route((to) => to.origin === new URL(url).origin, (route) => route.fulfill({ body: 'stub', contentType: 'text/html' }))
     await page.getByLabel('To', { exact: true }).fill('HND')
     await page.getByText('More options').click()
     await page.getByRole('combobox', { name: 'Airlines' }).selectOption('ANA')
@@ -197,6 +294,10 @@ test('adds more results from a follow-up and from a new search', async ({ page }
   await page.getByText('Get more results').click()
   await importText(page, file(offer(), offer({ flightNumber: 'EX2' })))
   await expect(page.locator('#results-title')).toHaveText('2 flights for 1 traveler')
+  await page.getByText('Get more results').click()
+  await importText(page, file())
+  await expect(page.getByRole('alert')).toContainText('no more flights')
+  await expect(page.getByText('Can you use Seats.aero in this chat?')).toHaveCount(0)
   await page.getByRole('button', { name: 'New search' }).click()
   await page.getByLabel('Add to my current results (2)').check()
   await importText(page, file(offer({ flightNumber: 'EX3' })))
