@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { airportName } from '../domain/airports'
-import { formatDate } from '../domain/dates'
+import { formatDate, formatTime } from '../domain/dates'
 import { flightKey, saveKey } from '../domain/flight'
 import { CABIN_LABELS, type AwardOffer } from '../domain/types'
 import { removeFlight, saveFlight, setFare, ticksKey, setTick, tripWith, type Library, type UpdateLibrary } from '../library'
@@ -22,7 +22,7 @@ function Point({ code, local, fallbackDate, last = false }: { code: string; loca
     <li className={`relative border-l-2 pl-5 ${last ? 'border-transparent' : 'border-accent/40 pb-1'}`}>
       <span className={`absolute top-1.5 -left-[7px] size-3 rounded-full border-2 border-accent ${last ? 'bg-accent' : 'bg-card'}`} aria-hidden="true" />
       <p className="font-semibold">
-        <span className="tabular-nums">{local ? local.slice(11) : 'Time unknown'}</span> · {airportName(code) ?? code}{airportName(code) && ` (${code})`}
+        <span className="tabular-nums">{local ? formatTime(local) : 'Time unknown'}</span> · {airportName(code) ?? code}{airportName(code) && ` (${code})`}
       </p>
       {date && <p className="text-sm text-muted">{formatDate(date)}, local time</p>}
     </li>

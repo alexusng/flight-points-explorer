@@ -1,4 +1,4 @@
-import { todayLocal } from './domain/dates'
+import { addDays, todayLocal } from './domain/dates'
 import { flightKey } from './domain/flight'
 import { activeBonusBps, type Preferences } from './preferences'
 import { amexNeeded, type Transfer } from './points/convert'
@@ -149,4 +149,22 @@ export function sortFlights(items: Evaluated[], key: SortKey, descending = false
   if (!descending) return groups
   const byBest = new Map(groups.map((group) => [group[0]!, group]))
   return sortResults([...byBest.keys()], key, true).map((best) => byBest.get(best)!)
+}
+
+export type DayPrice = { date: string; flights: number; amexPoints: number | null }
+
+/** The lowest bookable price for every day from the first flight to the last. Days without flights are included, to keep the row even. */
+export function pricesByDay(flights: Evaluated[][]): DayPrice[] {
+  const days = new Map<string, DayPrice>()
+  for (const flight of flights) {
+    const date = flight[0]!.offer.departureDate
+    const day = days.get(date) ?? { date, flights: 0, amexPoints: null }
+    const prices = flight.flatMap((item) => (item.bookable && item.cost ? [item.cost.incremental.amexPoints] : []))
+    if (day.amexPoints !== null) prices.push(day.amexPoints)
+    days.set(date, { date, flights: day.flights + 1, amexPoints: prices.length ? Math.min(...prices) : null })
+  }
+  const [first, last] = [[...days.keys()].sort()[0], [...days.keys()].sort().at(-1)]
+  const all: DayPrice[] = []
+  for (let date = first; date && last && date <= last; date = addDays(date, 1)) all.push(days.get(date) ?? { date, flights: 0, amexPoints: null })
+  return all
 }

@@ -203,7 +203,7 @@ export function App() {
     <>
       <header className="relative bg-hero pt-[env(safe-area-inset-top)] text-white">
         {view === '#search' && <div className="absolute inset-0 overflow-hidden"><FlightPath /></div>}
-        <div className="relative mx-auto max-w-4xl px-4">
+        <div className="relative mx-auto max-w-6xl px-4">
           <div className="flex h-16 items-center justify-between gap-6">
             <p className="flex items-center gap-2 text-lg font-semibold tracking-tight">
               <Plane className="size-6 rotate-45 text-spark" />Points Explorer
@@ -227,7 +227,7 @@ export function App() {
         </div>
       </header>
 
-      <main className={`relative mx-auto max-w-4xl px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-12 ${view === '#search' ? '-mt-16 sm:-mt-20' : 'pt-6'}`}>
+      <main className={`relative mx-auto max-w-6xl px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-12 ${view === '#search' ? '-mt-16 sm:-mt-20' : 'pt-6'}`}>
         {updateReady && (
           <div role="status" className="note mb-4 flex flex-wrap items-center justify-between gap-3">
             A new version is ready.
@@ -274,7 +274,7 @@ export function App() {
             </>
           ) : (
             <>
-              <ol className="space-y-4">
+              <ol className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:[&>li:first-child]:row-span-2">
                 <Step number={1} title="Choose your trip">
                   <SearchForm query={query} errors={errors} onChange={changeQuery} onSubmit={() => document.getElementById('ask')?.querySelector('a')?.focus()} />
                 </Step>

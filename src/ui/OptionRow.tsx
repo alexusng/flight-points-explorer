@@ -7,15 +7,17 @@ import { PARTNER_DATA } from '../points/partners'
 import { totalTaxesMinor } from '../points/value'
 import { judge, VERDICT_LABELS, type Verdict } from '../points/verdict'
 import type { Evaluated } from '../results'
+import { Chevron } from './icons'
 
 const n = (value: number) => value.toLocaleString('en-US')
 const points = (t: Transfer) => `${t.estimated ? 'at least ' : ''}${n(t.amexPoints)}`
 
-function feesLabel({ offer }: Evaluated): string {
+function feesLabel({ offer }: Evaluated, passengers: number): string {
   if (!offer.taxes) return 'fees unknown'
   const { amountMinor, currency, scope } = offer.taxes
   const suffix = { per_person: ' per person', total: ' total', unknown: ' (per person or total not stated)' }[scope]
-  return `${formatMoney(amountMinor, currency)}${suffix}`
+  // For one traveler, per person and total are the same amount.
+  return `${formatMoney(amountMinor, currency)}${passengers > 1 ? suffix : ''}`
 }
 
 type OptionProps = {
@@ -31,44 +33,59 @@ const VERDICT_STYLES = { good: 'bg-accent text-on-accent', fair: 'bg-tint text-i
 function VerdictTag({ verdict }: { verdict: Verdict | null }) {
   if (!verdict || verdict.kind === 'unknown') return null
   return (
-    <span className={`justify-self-start rounded-full px-2 py-0.5 text-xs font-medium ${VERDICT_STYLES[verdict.kind]}`}>
+    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${VERDICT_STYLES[verdict.kind]}`}>
       {VERDICT_LABELS[verdict.kind]} · {verdict.cents.toFixed(1)}¢ per point
     </span>
   )
 }
 
-/** One way to book, in brief. Shared by the result card and the details view. */
-export function OptionSummary({ item, passengers, fare, minCents }: OptionProps) {
+/** Miles, fees and seats for one way to book. */
+export function priceLine(item: Evaluated, passengers: number): string {
+  const { milesPerPassenger: miles, seats } = item.offer
+  return [
+    `${miles === null ? 'Miles unknown' : `${n(miles)} miles${passengers > 1 ? ' each' : ''}`} + ${feesLabel(item, passengers)}`,
+    seats === null ? 'seats unknown' : `${seats} seat${seats === 1 ? '' : 's'}`,
+  ].join(' · ')
+}
+
+export function AmexPrice({ item: { cost, partner } }: { item: Evaluated }) {
+  return (
+    <span className="text-right">
+      <span className="block text-2xl leading-tight font-semibold tracking-tight tabular-nums">{cost ? points(cost.incremental) : '—'}</span>
+      <span className="block text-sm text-muted">{cost ? 'Amex points' : partner ? 'price unknown' : 'no Amex transfer'}</span>
+    </span>
+  )
+}
+
+/** Everything about one way to book that could change the decision. */
+export function OptionNotes({ item, passengers, fare, minCents }: OptionProps) {
   const verdict = fare ? judge(item, passengers, fare, minCents) : null
   const { offer, partner, cost, seatCheck, bookable } = item
-  const seats = offer.seats === null ? 'seats unknown' : `${offer.seats} seat${offer.seats === 1 ? '' : 's'}`
   return (
-    <span className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-0.5 text-left">
-      <span className="font-medium">{offer.programName}</span>
-      <span className="text-right text-2xl font-semibold tracking-tight text-ink tabular-nums">{cost ? points(cost.incremental) : '—'}</span>
-      <span className="text-sm text-muted">
-        {offer.milesPerPassenger === null ? 'Miles unknown' : `${n(offer.milesPerPassenger)} miles${passengers > 1 ? ' each' : ''}`}
-        {' + '}{feesLabel(item)}{' · '}{seats}
-      </span>
-      <span className="self-start text-right text-sm text-muted">
-        {cost ? 'Amex points' : partner ? 'price unknown' : 'no Amex transfer'}
-      </span>
-      {offer.observedAt && hoursSince(offer.observedAt) >= STALE_HOURS && (
-        <span className="col-span-2 text-sm text-warn">Last seen {describeAge(offer.observedAt)}</span>
-      )}
+    <>
       <VerdictTag verdict={verdict} />
-      {partner?.via && <span className="col-span-2 text-sm text-muted">Transfer through {partner.via}{partner.relay && ', which can take days'}</span>}
-      {cost && cost.exciseFeeMinor > 0 && (
-        <span className="col-span-2 text-sm text-muted">Plus {formatMoney(cost.exciseFeeMinor, 'USD')} Amex transfer fee</span>
-      )}
-      {!bookable && seatCheck !== 'too_few' && <span className="col-span-2 text-sm font-medium text-bad">This flight has left</span>}
-      {seatCheck === 'too_few' && <span className="col-span-2 text-sm font-medium text-bad">Not enough seats for {passengers}</span>}
-      {seatCheck === 'unknown' && passengers > 1 && (
-        <span className="col-span-2 text-sm font-medium text-warn">May not have {passengers} seats</span>
-      )}
-      {cost?.shortfall != null && cost.shortfall > 0 && (
-        <span className="col-span-2 text-sm text-warn">{n(cost.shortfall)} more than your balance</span>
-      )}
+      {offer.observedAt && hoursSince(offer.observedAt) >= STALE_HOURS && <span className="text-warn">Last seen {describeAge(offer.observedAt)}</span>}
+      {partner?.via && <span className="text-muted">Transfer through {partner.via}{partner.relay && ', which can take days'}</span>}
+      {cost && cost.exciseFeeMinor > 0 && <span className="text-muted">Plus {formatMoney(cost.exciseFeeMinor, 'USD')} Amex transfer fee</span>}
+      {!bookable && seatCheck !== 'too_few' && <span className="font-medium text-bad">This flight has left</span>}
+      {seatCheck === 'too_few' && <span className="font-medium text-bad">Not enough seats for {passengers}</span>}
+      {seatCheck === 'unknown' && passengers > 1 && <span className="font-medium text-warn">May not have {passengers} seats</span>}
+      {cost?.shortfall != null && cost.shortfall > 0 && <span className="text-warn">{n(cost.shortfall)} more than your balance</span>}
+    </>
+  )
+}
+
+/** One way to book, in brief. Shared by the result card and the details view. */
+export function OptionSummary(props: OptionProps) {
+  const { item, passengers } = props
+  return (
+    <span className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-left">
+      <span>
+        <span className="block font-medium">{item.offer.programName}</span>
+        <span className="block text-sm text-muted">{priceLine(item, passengers)}</span>
+      </span>
+      <AmexPrice item={item} />
+      <span className="col-span-2 flex flex-wrap gap-x-4 gap-y-1 text-sm empty:hidden"><OptionNotes {...props} /></span>
     </span>
   )
 }
@@ -100,9 +117,7 @@ export function OptionDetails({ item, passengers, fare, minCents, open, ticks, o
           <OptionSummary item={item} passengers={passengers} fare={fare} minCents={minCents} />
           <span className="mt-1 flex items-center gap-1 text-sm font-medium text-accent">
             How the points add up
-            <svg viewBox="0 0 12 12" className="size-3 group-open:rotate-180" aria-hidden="true">
-              <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+            <Chevron className="size-3 group-open:rotate-180" />
           </span>
         </summary>
 

@@ -8,7 +8,7 @@ export const HORIZON_DAYS = 60
 export const MAX_PASSENGERS = 9
 export const MAX_FLEX_DAYS = 3
 
-const airport = z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'Enter a three-letter airport code')
+const airport = z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'Enter a city or airport code')
 const date = z.string().refine(isIsoDate, 'Enter dates like Jan 15 - Jan 20')
 
 export function searchSchema(today = todayLocal()) {

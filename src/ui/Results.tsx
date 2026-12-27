@@ -5,11 +5,13 @@ import { CABIN_LABELS, CABINS, type ImportResult } from '../domain/types'
 import type { Library, UpdateLibrary } from '../library'
 import type { Preferences } from '../preferences'
 import { bestPair, isReturn, type Route } from '../roundTrip'
-import { applyFilters, carriers, evaluate, NO_FILTERS, sortFlights, type Filters, type SortKey } from '../results'
+import { applyFilters, carriers, evaluate, NO_FILTERS, pricesByDay, sortFlights, type Filters, type SortKey } from '../results'
+import { DayPrices } from './DayPrices'
 import { FlightCard } from './FlightCard'
 import { useFlightDialog } from './FlightDetails'
 import { Check, Picker } from './Picker'
 import { RoundTripPanel } from './RoundTripPanel'
+import { useWide } from './useWide'
 
 const PAGE_SIZE = 30
 const SOURCE_LINKS: Record<string, string> = { 'seats.aero': 'https://seats.aero', roame: 'https://roame.travel' }
@@ -43,6 +45,9 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
   const [descending, setDescending] = useState(false)
   const [limit, setLimit] = useState(PAGE_SIZE)
   const [direction, setDirection] = useState<Direction>('out')
+  /** The one day to show in each direction, or null for all of them. */
+  const [days, setDays] = useState<Record<Direction, string | null>>({ out: null, back: null })
+  const wide = useWide()
   /** Flights the user chose for the round trip, by saveKey. */
   const [picks, setPicks] = useState<Record<Direction, string | null>>({ out: null, back: null })
   const { offers, warnings } = result
@@ -53,15 +58,19 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
   const groups = sortFlights(shown, sort, descending)
   const pair = useMemo(() => {
     if (!route) return null
-    const inDirection = (back: boolean, pick: string | null) =>
+    const candidates = (back: boolean, pick: string | null) =>
       shown.filter(({ offer }) => isReturn(offer, route) === back && (!pick || saveKey(offer) === pick))
-    return bestPair(inDirection(false, picks.out), inDirection(true, picks.back), sort === 'overall' ? 'overall' : 'amex', passengers, prefs)
+    return bestPair(candidates(false, picks.out), candidates(true, picks.back), sort === 'overall' ? 'overall' : 'amex', passengers, prefs)
   }, [shown, route, picks, sort, passengers, prefs])
   const byDirection = {
     out: groups.filter((g) => !route || !isReturn(g[0]!.offer, route)),
     back: groups.filter((g) => route && isReturn(g[0]!.offer, route)),
   }
-  const listed = route ? byDirection[direction] : groups
+  const inDirection = route ? byDirection[direction] : groups
+  const dayPrices = pricesByDay(inDirection)
+  // A filter can remove every flight on the chosen day. Show the other days instead of an empty list.
+  const day = dayPrices.some(({ date, flights }) => flights > 0 && date === days[direction]) ? days[direction] : null
+  const listed = day ? inDirection.filter((g) => g[0]!.offer.departureDate === day) : inDirection
   const missing = route && (['out', 'back'] as const).filter((d) => !offers.some((offer) => isReturn(offer, route) === (d === 'back')))
   const { open, dialog } = useFlightDialog({ groups, offers, passengers, prefs, library, storageFull, onLibrary })
   const currencies = new Set(offers.flatMap((o) => o.taxes?.currency ?? []))
@@ -73,6 +82,32 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
     onFilters({ ...filters, ...change })
     setLimit(PAGE_SIZE)
   }
+
+  const filterCount = active > 0 && ` (${active} on)`
+  const filterControls = (
+    <>
+        <div className="grid gap-3 pt-1 sm:grid-cols-3 lg:grid-cols-1">
+          <Picker label="Airlines" any="Any airline" options={unique(offers.flatMap(carriers))}
+            chosen={filters.airlines} onChange={(airlines) => update({ airlines })} />
+          <Picker label="Book with" any="Any program" options={unique(offers.map((o) => o.programName))}
+            chosen={filters.programs} onChange={(programs) => update({ programs })} />
+          <label className="min-w-0">
+            <span className="label">Cabin</span>
+            <select className="field" value={filters.cabin} onChange={(e) => update({ cabin: e.target.value as Filters['cabin'] })}>
+              <option value="all">Any cabin</option>
+              {CABINS.filter((c) => cabins.has(c) || c === filters.cabin).map((c) => <option key={c} value={c}>{CABIN_LABELS[c]}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="flex flex-wrap gap-x-6 pt-1">
+          <Check label="Nonstop only" checked={filters.nonstopOnly} onChange={(nonstopOnly) => update({ nonstopOnly })} />
+          <Check label="Bookable with Amex points" checked={filters.transferableOnly} onChange={(transferableOnly) => update({ transferableOnly })} />
+          {(prefs.amexBalance !== null || filters.affordableOnly) && (
+            <Check label="Within my balance" checked={filters.affordableOnly} onChange={(affordableOnly) => update({ affordableOnly })} />
+          )}
+        </div>
+    </>
+  )
 
   return (
     <section aria-labelledby="results-title">
@@ -110,95 +145,92 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
         <RoundTripPanel pair={pair} byOverall={sort === 'overall'} passengers={passengers} onOpen={open}
           picked={{ out: picks.out !== null, back: picks.back !== null }} onReset={(d) => setPicks({ ...picks, [d]: null })} />
       )}
-      {route && (
-        <div role="group" aria-label="Direction" className="segments mt-5 grid-cols-2">
-          {(['out', 'back'] as const).map((d) => (
-            <button key={d} type="button" aria-pressed={direction === d}
-              onClick={() => {
-                setDirection(d)
-                setLimit(PAGE_SIZE)
-              }}>
-              {d === 'out' ? `Out to ${route.destination}` : `Back to ${route.origin}`} ({byDirection[d].length})
+      <div className="mt-5 lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-8">
+        <aside aria-label="Sort and filter" className="mb-4 lg:sticky lg:top-3 lg:-m-1 lg:max-h-[calc(100dvh-1.5rem)] lg:overflow-y-auto lg:p-1">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm font-medium" id="sort-label">Sort by</p>
+            <button type="button" className="min-h-11 text-sm font-medium text-accent" onClick={() => setDescending(!descending)}
+              aria-label={`${orderLabel}. Reverse the order`}>
+              {orderLabel} <span aria-hidden="true">{descending ? '↓' : '↑'}</span>
             </button>
-          ))}
-        </div>
-      )}
-
-      <div className="mt-3 flex items-center justify-between gap-3">
-        <p className="text-sm font-medium" id="sort-label">Sort by</p>
-        <button type="button" className="min-h-11 text-sm font-medium text-accent" onClick={() => setDescending(!descending)}
-          aria-label={`${orderLabel}. Reverse the order`}>
-          {orderLabel} <span aria-hidden="true">{descending ? '↓' : '↑'}</span>
-        </button>
-      </div>
-      <div role="group" aria-labelledby="sort-label" className="segments grid-cols-5">
-        {SORTS.map(([key, label]) => (
-          <button key={key} type="button" aria-pressed={sort === key} onClick={() => {
-              setSort(key)
-              if (key !== sort) setDescending(false)
-            }}>
-            {label}
-          </button>
-        ))}
-      </div>
-      <details className="mt-2">
-        <summary className="py-2 text-sm font-medium text-accent">Filters{active > 0 && ` (${active} on)`}</summary>
-        <div className="grid gap-3 pt-1 sm:grid-cols-3">
-          <Picker label="Airlines" any="Any airline" options={unique(offers.flatMap(carriers))}
-            chosen={filters.airlines} onChange={(airlines) => update({ airlines })} />
-          <Picker label="Book with" any="Any program" options={unique(offers.map((o) => o.programName))}
-            chosen={filters.programs} onChange={(programs) => update({ programs })} />
-          <label className="min-w-0">
-            <span className="label">Cabin</span>
-            <select className="field" value={filters.cabin} onChange={(e) => update({ cabin: e.target.value as Filters['cabin'] })}>
-              <option value="all">Any cabin</option>
-              {CABINS.filter((c) => cabins.has(c) || c === filters.cabin).map((c) => <option key={c} value={c}>{CABIN_LABELS[c]}</option>)}
-            </select>
-          </label>
-        </div>
-        <div className="flex flex-wrap gap-x-6 pt-1">
-          <Check label="Nonstop only" checked={filters.nonstopOnly} onChange={(nonstopOnly) => update({ nonstopOnly })} />
-          <Check label="Bookable with Amex points" checked={filters.transferableOnly} onChange={(transferableOnly) => update({ transferableOnly })} />
-          {(prefs.amexBalance !== null || filters.affordableOnly) && (
-            <Check label="Within my balance" checked={filters.affordableOnly} onChange={(affordableOnly) => update({ affordableOnly })} />
+          </div>
+          <div role="group" aria-labelledby="sort-label" className="segments grid-cols-5 lg:grid-cols-1 lg:[&>button]:px-3 lg:[&>button]:text-left">
+            {SORTS.map(([key, label]) => (
+              <button key={key} type="button" aria-pressed={sort === key} onClick={() => {
+                  setSort(key)
+                  if (key !== sort) setDescending(false)
+                }}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {wide ? (
+            <div className="mt-5">
+              <h3 className="mb-2 text-sm font-medium">Filters{filterCount}</h3>
+              {filterControls}
+            </div>
+          ) : (
+            <details className="mt-2">
+              <summary className="py-2 text-sm font-medium text-accent">Filters{filterCount}</summary>
+              {filterControls}
+            </details>
           )}
-        </div>
-      </details>
-      {sort === 'overall' && (
-        <p className="text-sm text-muted">
-          Counts each point, and any miles you already have, at {prefs.minCents}¢ per Amex point, and adds all fees. Flights with unknown or non-US-dollar fees come last. Change the value in Settings.
-        </p>
-      )}
-      {sort === 'fees' && currencies.size > 1 && (
-        <p className="text-sm text-muted">Fees are in different currencies, so each currency is sorted on its own.</p>
-      )}
+        </aside>
+        <section aria-label="Flights" className="min-w-0">
+          {route && (
+            <div role="group" aria-label="Direction" className="segments grid-cols-2">
+              {(['out', 'back'] as const).map((d) => (
+                <button key={d} type="button" aria-pressed={direction === d}
+                  onClick={() => {
+                    setDirection(d)
+                    setLimit(PAGE_SIZE)
+                  }}>
+                  {d === 'out' ? `Out to ${route.destination}` : `Back to ${route.origin}`} ({byDirection[d].length})
+                </button>
+              ))}
+            </div>
+          )}
+          {sort === 'overall' && (
+            <p className="text-sm text-muted">
+              Counts each point, and any miles you already have, at {prefs.minCents}¢ per Amex point, and adds all fees. Flights with unknown or non-US-dollar fees come last. Change the value in Settings.
+            </p>
+          )}
+          {sort === 'fees' && currencies.size > 1 && (
+            <p className="text-sm text-muted">Fees are in different currencies, so each currency is sorted on its own.</p>
+          )}
 
-      {listed.length === 0 && shown.length < offers.length && (
-        <div className="panel mt-3">
-          <p>No results match these filters.</p>
-          <button type="button" className="btn mt-3" onClick={() => update(NO_FILTERS)}>Clear filters</button>
-        </div>
-      )}
-      <ol className="mt-2 space-y-4">
-        {listed.slice(0, limit).map((group, i) => (
-          <FlightCard key={group[0]!.offer.id} group={group} passengers={passengers} onOpen={open}
-            fare={library.fares[saveKey(group[0]!.offer)]} minCents={prefs.minCents}
-            best={i === 0 && listed.length > 1 && sort === 'amex' && !descending && group[0]!.cost !== null && group[0]!.bookable}>
-            {route && !missing?.length && (
-              <div className="border-t border-line px-5 py-2">
-                <Check label={direction === 'out' ? 'Use for my outbound' : 'Use for my return'} checked={picks[direction] === saveKey(group[0]!.offer)}
-                  onChange={(on) => setPicks({ ...picks, [direction]: on ? saveKey(group[0]!.offer) : null })} />
-              </div>
-            )}
-          </FlightCard>
-        ))}
-      </ol>
-      {listed.length > limit && (
-        <button type="button" className="btn mt-4 w-full" onClick={() => setLimit(limit + PAGE_SIZE)}>
-          Show more ({listed.length - limit} left)
-        </button>
-      )}
-      {more}
+          {listed.length === 0 && shown.length < offers.length && (
+            <div className="panel mt-3">
+              <p>No results match these filters.</p>
+              <button type="button" className="btn mt-3" onClick={() => update(NO_FILTERS)}>Clear filters</button>
+            </div>
+          )}
+          {dayPrices.length > 1 && (
+            <DayPrices days={dayPrices} chosen={day}
+              onChoose={(date) => {
+                setDays({ ...days, [direction]: date })
+                setLimit(PAGE_SIZE)
+              }} />
+          )}
+          <ol className="mt-3 space-y-3">
+            {listed.slice(0, limit).map((group, i) => (
+              <FlightCard key={group[0]!.offer.id} group={group} passengers={passengers} onOpen={open}
+                fare={library.fares[saveKey(group[0]!.offer)]} minCents={prefs.minCents}
+                best={i === 0 && !day && listed.length > 1 && sort === 'amex' && !descending && group[0]!.cost !== null && group[0]!.bookable}
+                action={route && !missing?.length && (
+                  <Check label={direction === 'out' ? 'Use for my outbound' : 'Use for my return'} checked={picks[direction] === saveKey(group[0]!.offer)}
+                    onChange={(on) => setPicks({ ...picks, [direction]: on ? saveKey(group[0]!.offer) : null })} />
+                )} />
+            ))}
+          </ol>
+          {listed.length > limit && (
+            <button type="button" className="btn mt-4 w-full" onClick={() => setLimit(limit + PAGE_SIZE)}>
+              Show more ({listed.length - limit} left)
+            </button>
+          )}
+          {more}
+        </section>
+      </div>
       {dialog}
     </section>
   )

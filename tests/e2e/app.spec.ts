@@ -17,6 +17,9 @@ test.afterEach(({ page }) => expect(problems.get(page)).toEqual([]))
 const noSidewaysScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
 
+/** Every way to book on screen. The first one in each row is its best price. */
+const ways = (page: Page) => page.locator('main section > ol button:not([aria-expanded])')
+
 const inDays = (days: number) => {
   const d = new Date(Date.now() + days * 86_400_000)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -36,7 +39,7 @@ const importText = async (page: Page, text: string) => {
 test('checks the form and fits the screen', async ({ page }, info) => {
   await expect(page.getByText(/demo/i)).toHaveCount(0)
   await page.getByRole('link', { name: 'Copy and open Claude' }).click()
-  await expect(page.getByText('Enter a three-letter airport code')).toBeVisible()
+  await expect(page.getByText('Enter a city or airport code')).toBeVisible()
   await expect(page.getByLabel('To', { exact: true })).toBeFocused()
   await page.getByLabel('To', { exact: true }).fill('hnd')
   await expect(page.locator('form p', { hasText: 'Tokyo Haneda' })).toBeVisible()
@@ -51,9 +54,11 @@ test('imports results, groups one flight and ranks unknown prices last', async (
     offer({ programName: 'Korean Air SKYPASS', milesPerPassenger: 100 }),
     offer({ programName: 'Cathay Pacific Asia Miles', milesPerPassenger: 80000 }), offer()) + '\n```')
   await expect(page.getByRole('heading', { name: '1 flight for 1 traveler' })).toBeVisible()
-  await expect(page.locator('ol ul button')).toHaveText([/ANA.*60,000/, /Cathay.*100,000/, /Korean.*no Amex transfer/])
+  await expect(ways(page)).toHaveCount(1)
+  await page.getByRole('button', { name: '2 more ways to book, from 100,000' }).click()
+  await expect(ways(page)).toHaveText([/ANA.*60,000/, /Cathay.*100,000/, /Korean.*no Amex transfer/])
   await expect(page.getByRole('link', { name: 'Seats.aero', exact: true })).toHaveAttribute('href', 'https://seats.aero')
-  await page.locator('ol ul button').first().click()
+  await ways(page).first().click()
   await page.getByLabel(/Cash price/).fill('1300')
   await expect(page.getByText('Each point replaces 2.00¢ of cash')).toBeVisible()
   await expect(page.getByText('about 130,000 points at 1¢ each')).toBeVisible()
@@ -68,7 +73,7 @@ test('imports results, groups one flight and ranks unknown prices last', async (
   await expect(page.getByRole('heading', { name: '1 flight for 3 travelers' })).toBeVisible()
   await page.getByRole('link', { name: 'Search', exact: true }).click()
   await page.getByRole('link', { name: 'Results' }).click()
-  await expect(page.locator('ol ul button')).toHaveCount(3)
+  await expect(page.getByRole('button', { name: '2 more ways to book, from 300,000' })).toBeVisible()
 })
 
 const savedDates = (page: Page) => page.evaluate(() => {
@@ -277,7 +282,7 @@ test('settings persist, change results, and can be cleared', async ({ page }, in
   await page.reload()
   await expect(page.getByLabel('Amex Membership Rewards points')).toHaveValue('40,000')
   await page.getByRole('link', { name: 'Results' }).click()
-  await expect(page.locator('ol ul button')).toContainText('40,000')
+  await expect(ways(page)).toContainText('40,000')
   await page.screenshot({ path: `test-results/dark-${info.project.name}.png` })
   await page.getByRole('link', { name: 'Settings' }).click()
   page.once('dialog', (d) => d.accept())
@@ -344,7 +349,7 @@ test('sorts and filters several flights', async ({ page }, info) => {
   await expect(page.locator('#results-title')).toHaveText('3 flights for 1 traveler')
   await expect(page.getByText('Fewest points')).toHaveCount(1)
   await page.screenshot({ path: `test-results/results-${info.project.name}.png`, fullPage: true })
-  const first = page.locator('ol ul button').first()
+  const first = ways(page).first()
   await page.getByRole('button', { name: 'Lowest first' }).click()
   await expect(first).toContainText('ANA')
   await expect(page.getByText('Fewest points')).toHaveCount(0)
@@ -413,8 +418,11 @@ test('opens flight details for the option that was clicked', async ({ page }, in
   await importText(page, file(
     offer({ arrivalAt: `${inDays(21)}T14:20`, durationMinutes: 800, stops: 1, connections: 'YYZ', aircraft: 'Boeing 787-9' }),
     offer({ programName: 'Delta SkyMiles', milesPerPassenger: 85000 })))
+  await page.getByRole('button', { name: '1 more way to book, from 85,000' }).click()
   await page.getByRole('button', { name: /Delta SkyMiles/ }).click()
   const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('10:00 AM')
+  await expect(dialog).toContainText('2:20 PM')
   await expect(dialog).toContainText('Connects in YYZ')
   await expect(dialog).toContainText('Boeing 787-9')
   await expect(dialog.getByText('Plus $51.00 Amex transfer fee')).toBeVisible()
@@ -426,6 +434,7 @@ test('opens flight details for the option that was clicked', async ({ page }, in
   await dialog.locator('details[open]').getByText('Transfer checklist').click()
   await dialog.getByLabel('Transfer 85,000 points to Delta SkyMiles. This cannot be undone.').check()
   await page.reload()
+  await page.getByRole('button', { name: '1 more way to book, from 85,000' }).click()
   await page.getByRole('button', { name: /Delta SkyMiles/ }).click()
   await dialog.locator('details[open]').getByText('Transfer checklist').click()
   await expect(dialog.getByLabel('Transfer 85,000 points to Delta SkyMiles. This cannot be undone.')).toBeChecked()
@@ -490,10 +499,10 @@ test('keeps changes made in two tabs', async ({ page, context }) => {
   await importText(page, file(offer(), offer({ flightNumber: 'EX2' })))
   const other = await context.newPage()
   await other.goto(page.url())
-  await page.locator('ol ul button').first().click()
+  await ways(page).first().click()
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(other.getByRole('link', { name: 'Trips (1)' })).toBeVisible()
-  await other.locator('ol ul button').nth(1).click()
+  await ways(other).nth(1).click()
   await other.getByLabel(/Cash price/).fill('900')
   await other.reload()
   await expect(other.getByRole('link', { name: 'Trips (1)' })).toBeVisible()
@@ -514,7 +523,7 @@ test('goes back to the first screen after a fresh start', async ({ page, baseURL
 test('says so in the flight details when saving fails', async ({ page }) => {
   await importText(page, file(offer()))
   await page.evaluate(() => { Storage.prototype.setItem = () => { throw new Error('full') } })
-  await page.locator('ol ul button').first().click()
+  await ways(page).first().click()
   await page.getByLabel(/Cash price/).fill('900')
   await expect(page.getByRole('dialog').getByRole('alert')).toContainText('could not save')
   await expect(page.getByRole('dialog').getByText(/¢ per point/)).toBeVisible()
@@ -522,9 +531,9 @@ test('says so in the flight details when saving fails', async ({ page }) => {
 
 test('prices Alaska through Marriott and explains both steps', async ({ page }, info) => {
   await importText(page, file(offer({ programName: 'Alaska Atmos Rewards', milesPerPassenger: 7500, taxes: { amount: 25.6, currency: 'USD', scope: 'per_person' } })))
-  await expect(page.locator('ol ul button')).toContainText('23,000')
-  await expect(page.locator('ol ul button')).toContainText('Transfer through Marriott Bonvoy, which can take days')
-  await page.locator('ol ul button').click()
+  await expect(ways(page)).toContainText('23,000')
+  await expect(ways(page)).toContainText('Transfer through Marriott Bonvoy, which can take days')
+  await ways(page).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByText('Transfer checklist').click()
   await expect(dialog.getByLabel(/move 22,500 points to Alaska Atmos Rewards. Check that you will get 7,500 miles/)).toBeVisible()
@@ -545,4 +554,53 @@ test('offers a new version only when there is one', async ({ page }, info) => {
   await page.screenshot({ path: `test-results/update-${info.project.name}.png` })
   await page.getByRole('button', { name: 'Update now' }).click()
   await expect(page.getByText('A new version is ready.')).toHaveCount(0)
+})
+
+test('finds airports by city', async ({ page }, info) => {
+  const to = page.getByLabel('To', { exact: true })
+  const from = page.getByLabel('From', { exact: true })
+  const list = page.getByRole('listbox', { name: 'Airports for To' })
+  await to.pressSequentially('tokyo')
+  await expect(list.getByRole('option')).toHaveText(['Tokyo HanedaHND', 'Tokyo NaritaNRT'])
+  const box = (await list.boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+  await page.screenshot({ path: `test-results/airports-${info.project.name}.png` })
+  await list.getByRole('option', { name: /Narita/ }).click()
+  await expect(to).toHaveValue('NRT')
+  await expect(list).toBeHidden()
+
+  await to.fill('new york')
+  await to.press('ArrowDown')
+  await to.press('Enter')
+  await expect(to).toHaveValue('LGA')
+
+  // Three letters are a code, but typing on still searches.
+  await from.click()
+  await page.keyboard.type('san francisco')
+  await from.press('Tab')
+  await expect(from).toHaveValue('SFO')
+  await expect(page.locator('form p', { hasText: 'San Francisco' })).toBeVisible()
+
+  await to.fill('nowhere')
+  await page.getByRole('button', { name: 'Just copy' }).click()
+  await expect(page.getByText('Enter a city or airport code')).toBeVisible()
+  await expect(to).toHaveValue('nowhere')
+  await noSidewaysScroll(page)
+})
+
+test('shows the lowest price for each day and narrows to one', async ({ page }, info) => {
+  const on = (days: number, flightNumber: string, milesPerPassenger: number, change = {}) =>
+    offer({ departureDate: inDays(days), departureAt: `${inDays(days)}T10:00`, flightNumber, milesPerPassenger, ...change })
+  await importText(page, file(on(20, 'EX1', 60000), on(20, 'EX2', 52000), on(21, 'EX3', 45000), on(21, 'EX4', 30000, { seats: 0 }), on(23, 'EX5', 70000)))
+  const days = page.getByRole('group', { name: 'Lowest Amex points by day' }).getByRole('button')
+  await expect(days).toHaveText([/52,000$/, /45,000Lowest$/, /None$/, /70,000$/])
+  await expect(days.nth(2)).toBeDisabled()
+  await noSidewaysScroll(page)
+  await page.screenshot({ path: `test-results/days-${info.project.name}.png`, fullPage: true })
+  await days.nth(0).click()
+  await expect(ways(page)).toHaveCount(2)
+  await expect(ways(page).first()).toContainText('EX2')
+  await page.getByRole('button', { name: 'Show all days' }).click()
+  await expect(ways(page)).toHaveCount(5)
 })

@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react'
 import { AIRLINES } from '../domain/airlines'
-import { AIRPORTS, airportName } from '../domain/airports'
 import { addDays, todayLocal } from '../domain/dates'
 import { HORIZON_DAYS, MAX_FLEX_DAYS, MAX_PASSENGERS, type FieldErrors } from '../domain/search'
 import { CABIN_LABELS, CABINS, type SearchQuery } from '../domain/types'
 import { PARTNERS } from '../points/partners'
+import { AirportField } from './AirportField'
 import { DateRange } from './DateRange'
 import { Check, Picker } from './Picker'
 
@@ -36,22 +36,7 @@ export function SearchForm({ query, errors, onChange, onSubmit }: Props) {
     </div>
   )
   const airport = (name: 'origin' | 'destination', label: string) => (
-    <div className="min-w-0">
-      {field(name, label,
-        <input
-          {...control(name)}
-          className="field h-16 text-2xl font-semibold sm:text-3xl tracking-tight placeholder:font-normal placeholder:text-muted/60"
-          value={query[name]}
-          list="airports"
-          placeholder="Code"
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellCheck={false}
-          maxLength={3}
-          onChange={(e) => update({ [name]: e.target.value.toUpperCase() })}
-        />)}
-      {!errors[name] && <p className="mt-1 h-5 truncate text-sm text-muted">{airportName(query[name])}</p>}
-    </div>
+    <AirportField id={name} label={label} value={query[name]} error={errors[name]} alignEnd={name === 'destination'} onChange={(code) => update({ [name]: code })} />
   )
 
   return (
@@ -90,9 +75,6 @@ export function SearchForm({ query, errors, onChange, onSubmit }: Props) {
             {Array.from({ length: MAX_PASSENGERS }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
           </select>)}
       </div>
-      <datalist id="airports">
-        {AIRPORTS.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-      </datalist>
       <details className="mt-3">
         <summary className="py-2 text-sm font-medium text-accent">More options{active > 0 && ` (${active} on)`}</summary>
         <div className="grid gap-3 pt-1 sm:grid-cols-2">

@@ -5,6 +5,12 @@ export const Plane = ({ className }: { className: string }) => (
   <svg viewBox="0 0 88 94" className={className} aria-hidden="true"><path d={PLANE} fill="currentColor" /></svg>
 )
 
+export const Chevron = ({ className }: { className: string }) => (
+  <svg viewBox="0 0 12 12" className={className} aria-hidden="true">
+    <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+)
+
 const TAB_ICONS: Record<string, string> = {
   '#search': 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.3 15.3 20 20',
   '#results': 'M4 6h16M4 12h16M4 18h10',

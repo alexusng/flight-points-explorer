@@ -34,7 +34,7 @@ export function Settings({ prefs, onChange, onClear }: {
     onChange({ ...prefs, bonuses: bonus ? { ...prefs.bonuses, [id]: bonus } : without(prefs.bonuses, id) })
 
   return (
-    <div className="space-y-5">
+    <div className="mx-auto max-w-3xl space-y-5">
       <h1 className="text-3xl font-semibold tracking-tight">Settings</h1>
 
       <section className="panel">

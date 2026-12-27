@@ -5,7 +5,7 @@ import { EMPTY_LIBRARY, loadLibrary, refreshTrips, removeFlight, saveFlight, set
 import { transferChecklist } from '../src/points/checklist'
 import { judge } from '../src/points/verdict'
 import { DEFAULT_PREFS, loadPrefs, type Preferences } from '../src/preferences'
-import { applyFilters, evaluate, filtersFor, groupByFlight, NO_FILTERS, sortFlights, sortResults } from '../src/results'
+import { applyFilters, evaluate, filtersFor, groupByFlight, NO_FILTERS, pricesByDay, sortFlights, sortResults } from '../src/results'
 import type { AwardOffer } from '../src/domain/types'
 
 const TODAY = '2027-01-10'
@@ -69,6 +69,17 @@ describe('sorting, filtering, grouping', () => {
     ].map((o) => run(o))
     expect(sortFlights(items, 'amex').map(ids)).toEqual([['a-best', 'a-worst'], ['b-best']])
     expect(sortFlights(items, 'amex', true).map(ids)).toEqual([['b-best'], ['a-best', 'a-worst']])
+  })
+  it('finds the lowest bookable price for each day, and fills in days without flights', () => {
+    const items = [
+      offer({ id: 'a' }), offer({ id: 'b', flightNumber: 'EX2', milesPerPassenger: 40_000 }),
+      offer({ id: 'full', flightNumber: 'EX3', milesPerPassenger: 10_000, seats: 0 }),
+      offer({ id: 'c', departureDate: '2027-02-03', departureAt: '2027-02-03T10:00', programName: 'Unknown Club' }),
+    ].map((o) => run(o))
+    expect(pricesByDay(sortFlights(items, 'amex'))).toEqual([
+      { date: '2027-02-01', flights: 3, amexPoints: 40_000 }, { date: '2027-02-02', flights: 0, amexPoints: null }, { date: '2027-02-03', flights: 1, amexPoints: null },
+    ])
+    expect(pricesByDay([])).toEqual([])
   })
   it('never compares fees across currencies', () => {
     const tax = (id: string, amountMinor: number, currency: string) => offer({ id, taxes: { amountMinor, currency, scope: 'total' } })
