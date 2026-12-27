@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
-const ASSISTANTS = [['Claude', 'https://claude.ai/new'], ['ChatGPT', 'https://chatgpt.com/']] as const
+// ChatGPT's iPhone app does not claim its plain home page, only addresses such as this one.
+const ASSISTANTS = [['Claude', 'https://claude.ai/new'], ['ChatGPT', 'https://chatgpt.com/#native']] as const
 
 /** Copies before the click finishes: the async clipboard API can fail once the new tab takes focus. */
 function copyNow(text: string): boolean {
@@ -55,7 +56,7 @@ export function AskButtons({ getPrompt, openAssistant, onAsked }: {
       {prompt && (
         <>
           <p role="status" className="mt-3 font-medium text-accent">
-            {prompt.copied ? 'Prompt copied. Paste it into the chat.' : 'Your browser blocked copying. Copy the prompt below yourself.'}
+            {prompt.copied ? (openAssistant ? 'Prompt copied. Turn on Seats.aero in the chat, then paste it.' : 'Prompt copied. Paste it into the same chat.') : 'Your browser blocked copying. Copy the prompt below yourself.'}
           </p>
           <details open={!prompt.copied}>
             <summary className="py-2 text-sm font-medium text-accent">Show prompt</summary>

@@ -115,6 +115,19 @@ test('applies the search limits itself, and keeps filters after a reload', async
   await expect(page.locator('#results-title')).toHaveText('4 flights for 1 traveler')
 })
 
+test('a reply with no flights explains why and keeps earlier results', async ({ page }, info) => {
+  await importText(page, file(offer()))
+  await page.getByRole('button', { name: 'New search' }).click()
+  await importText(page, JSON.stringify({ version: 2, source: 'Seats.aero', columns: ['programName'], rows: [] }))
+  await expect(page.getByRole('alert')).toContainText('could not use Seats.aero')
+  await expect(page.getByRole('link', { name: 'add the Seats.aero plugin' }).last()).toBeVisible()
+  await noSidewaysScroll(page)
+  await page.screenshot({ path: `test-results/empty-${info.project.name}.png`, fullPage: true })
+  await page.reload()
+  await page.getByRole('button', { name: 'Results' }).click()
+  await expect(page.locator('#results-title')).toHaveText('1 flight for 1 traveler')
+})
+
 test('a bad import explains itself', async ({ page }) => {
   await importText(page, file(offer({ milesPerPassenger: 'lots', bookingUrl: 'javascript:alert(1)' })))
   await expect(page.getByRole('alert')).toContainText('Result 1, milesPerPassenger')
@@ -218,10 +231,10 @@ test('sorts and filters several flights', async ({ page }, info) => {
   await noSidewaysScroll(page)
 })
 
-for (const [name, url] of [['Claude', 'https://claude.ai/new'], ['ChatGPT', 'https://chatgpt.com/']] as const) {
+for (const [name, url] of [['Claude', 'https://claude.ai/new'], ['ChatGPT', 'https://chatgpt.com/#native']] as const) {
   test(`copies the prompt and opens ${name}`, async ({ page, context }, info) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-    await context.route(url, (route) => route.fulfill({ body: 'stub', contentType: 'text/html' }))
+    await context.route((to) => to.origin === new URL(url).origin, (route) => route.fulfill({ body: 'stub', contentType: 'text/html' }))
     await page.getByLabel('To', { exact: true }).fill('HND')
     await page.getByText('More options').click()
     await page.getByRole('combobox', { name: 'Airlines' }).selectOption('ANA')

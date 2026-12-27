@@ -41,7 +41,7 @@ const EXAMPLE_ROW = [
   '2027-02-11T16:20', 825, 0, null, 'Boeing 787-9', 58.3, 'USD', 'per_person', '2027-01-15T14:30:00Z', null,
 ]
 
-const EXAMPLE = `{"version":2,"source":"Seats.aero","columns":${JSON.stringify(COLUMNS)},"rows":[
+const EXAMPLE = `{"version":2,"status":"ok","source":"Seats.aero","columns":${JSON.stringify(COLUMNS)},"rows":[
 ${JSON.stringify(EXAMPLE_ROW)}
 ]}`
 
@@ -75,7 +75,8 @@ ${EXAMPLE}
 
 Rules:
 - One row per result, one line per row, values in the same order as "columns".
-- Only include results the connector returned. If it fails or finds nothing, return an empty "rows" list.
+- Only include results the connector returned.
+- Set "status" to "no_connector" if you cannot use the Seats.aero connector in this chat, "failed" if it gave an error, or "ok" if the search worked. Use an empty "rows" list for the first two. An empty list with "ok" means the search ran and found nothing.
 - Use null for anything the connector did not provide. Never guess or calculate missing values.
 - programName is the loyalty program used to book. operatingCarrier is the airline flying the plane, not the one selling the ticket. Copy names or codes as the connector gives them. If a trip uses several airlines, list each one, such as "Air Canada, ANA".
 - milesPerPassenger is for one traveler. cabin is economy, premium_economy, business or first.

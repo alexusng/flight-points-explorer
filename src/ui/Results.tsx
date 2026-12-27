@@ -33,15 +33,6 @@ export function Results({ result, passengers, prefs, filters, onFilters, onPasse
   const [openId, setOpenId] = useState<string | null>(null)
   const { offers, warnings } = result
 
-  if (!offers.length) {
-    return (
-      <section className="panel" role="status">
-        <h2 id="results-title" tabIndex={-1} className="text-lg font-semibold">No award seats found</h2>
-        <p className="mt-1 text-muted">Start a new search with a wider date range, another cabin or a nearby airport.</p>
-      </section>
-    )
-  }
-
   const all = offers.map((offer) => evaluate(offer, passengers, prefs))
   const shown = applyFilters(all, filters)
   const groups = groupByFlight(sortResults(shown, sort))

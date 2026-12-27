@@ -8,6 +8,7 @@ import { buildPrompt, FOLLOW_UP_PROMPT } from '../import/prompt'
 import { clearStoredData, DEFAULT_PREFS, IMPORT_KEY, loadPrefs, savePrefs, type Preferences } from '../preferences'
 import { filtersFor, NO_FILTERS, type Filters } from '../results'
 import { AskButtons } from './AskButtons'
+import { ConnectorSetup } from './ConnectorSetup'
 import { ImportPanel } from './ImportPanel'
 import { Results } from './Results'
 import { Check } from './Picker'
@@ -211,12 +212,16 @@ export function App() {
                     Paste the prompt into an assistant that has the{' '}
                     <a href="https://seats.aero/mcp" target="_blank" rel="noreferrer">Seats.aero connector</a>, then copy its whole reply.
                   </p>
+                  <details className="mb-3">
+                    <summary className="py-2 text-sm font-medium text-accent">First time? Connect Seats.aero</summary>
+                    <div className="mt-1 text-sm"><ConnectorSetup /></div>
+                  </details>
                   <div id="ask">
                     <AskButtons key={JSON.stringify(query)} getPrompt={getPrompt} openAssistant onAsked={() => setAsked(true)} />
                   </div>
                 </Step>
                 <Step number={3} title="Compare the results">
-                  {saved && saved.result.offers.length > 0 && (
+                  {saved && (
                     <div className="mb-2">
                       <Check label={`Add to my current results (${saved.result.offers.length})`} checked={adding} onChange={(next) => updateDraft({ adding: next })} />
                     </div>

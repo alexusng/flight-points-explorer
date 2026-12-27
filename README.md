@@ -7,7 +7,7 @@ A personal, installable web app that shows what an award flight costs in US Amex
 The app does not search airlines itself. You bring the results:
 
 1. Enter a trip. **More options** narrows it to certain airlines, programs or nonstop flights.
-2. Press **Copy and open Claude** or **Copy and open ChatGPT**, and paste the prompt. The assistant needs the [Seats.aero connector](https://seats.aero/mcp). No Seats.aero account is needed for departures in the next 60 days.
+2. Press **Copy and open Claude** or **Copy and open ChatGPT**, and paste the prompt. The assistant needs the [Seats.aero connector](https://seats.aero/mcp), switched on in that chat; without it the reply has no flights. **First time? Connect Seats.aero** has the setup links. No Seats.aero account is needed for departures in the next 60 days.
 3. Copy the whole reply and press **Paste reply** in the app.
 
 If the list looks short, use **Get more results** at the bottom, or start a new search and tick **Add to my current results**.

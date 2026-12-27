@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { ImportResult } from '../domain/types'
 import { MAX_IMPORT_CHARS, parseImport } from '../import/parse'
+import { ConnectorSetup } from './ConnectorSetup'
 
 export function ImportPanel({ ready, onImport }: {
   ready: boolean
@@ -8,12 +9,14 @@ export function ImportPanel({ ready, onImport }: {
 }) {
   const [text, setText] = useState('')
   const [errors, setErrors] = useState<string[]>([])
+  const [checkConnector, setCheckConnector] = useState(false)
   const [byHand, setByHand] = useState(false)
 
   const submit = (value: string) => {
     const outcome = parseImport(value)
     if (outcome.ok) return onImport(outcome.result, value)
     setErrors(outcome.errors)
+    setCheckConnector(outcome.checkConnector ?? false)
   }
 
   const paste = async () => {
@@ -23,6 +26,7 @@ export function ImportPanel({ ready, onImport }: {
       submit(value)
     } catch {
       setByHand(true)
+      setCheckConnector(false)
       setErrors(['Your browser did not allow reading the clipboard. Paste into the box below instead.'])
     }
   }
@@ -34,6 +38,12 @@ export function ImportPanel({ ready, onImport }: {
         <div role="alert" className="mt-3 text-sm text-bad">
           <p className="font-medium">Nothing was imported.</p>
           <ul className="list-disc pl-5">{errors.map((e) => <li key={e} className="break-words">{e}</li>)}</ul>
+        </div>
+      )}
+      {errors.length > 0 && checkConnector && (
+        <div className="note mt-3">
+          <p className="mb-2 font-medium">Ask the assistant “Can you use Seats.aero in this chat?” If it says no:</p>
+          <ConnectorSetup />
         </div>
       )}
       <details className="mt-2" open={byHand} onToggle={(e) => setByHand(e.currentTarget.open)}>
@@ -53,7 +63,10 @@ export function ImportPanel({ ready, onImport }: {
                 const input = e.target
                 const file = input.files?.[0]
                 if (!file) return
-                if (file.size > MAX_IMPORT_CHARS) setErrors(['File is too large (limit 1 MB).'])
+                if (file.size > MAX_IMPORT_CHARS) {
+                  setCheckConnector(false)
+                  setErrors(['File is too large (limit 1 MB).'])
+                }
                 else submit(await file.text())
                 input.value = ''
               }}

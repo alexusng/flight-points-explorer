@@ -123,6 +123,13 @@ describe('partly readable replies', () => {
   })
 })
 
+describe('replies with no flights', () => {
+  const reply = (status?: string) => parseImport(JSON.stringify({ version: 2, status, source: 'Seats.aero', columns: COLUMNS, rows: [] }), NOW)
+  it.each([['no_connector', 'could not use Seats.aero, so'], ['failed', 'gave your assistant an error'], ['ok', 'Either'], [undefined, 'Either']])(
+    'explains status %s', (status, text) =>
+      expect(reply(status)).toEqual({ ok: false, checkConnector: true, errors: [expect.stringContaining(text)] }))
+})
+
 describe('names', () => {
   const read = (change: object) => {
     const r = parseImport(JSON.stringify({ ...EXAMPLE_IMPORT, offers: [{ ...EXAMPLE_IMPORT.offers[0], ...change }] }), NOW)
