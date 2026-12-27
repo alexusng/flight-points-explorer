@@ -76,12 +76,14 @@ A round trip is priced as two one-way awards. If both use the same program, they
 
 Rates live in `src/points/amex-us-partners.json`, checked 2026-12-26 against [Amex's article](https://www.americanexpress.com/en-us/credit-cards/credit-intel/transfer-amex-points-to-airline-partners/), [Frequent Miler](https://frequentmiler.com/amex-transfer-partners/) and other guides. Amex's own transfer screen needs a login, so confirm there before you transfer. Update `verifiedDate` when you recheck.
 
-- Iberia is set to 1:1. Amex's article says 1:0.8, but every other source checked says 1:1.
+- Iberia is set to 1:1. Amex's article says 1:0.8, but every other source checked says 1:1. British Airways then Iberia is a 1:1 fallback.
 - Steps and minimums are 1,000 points, or 250 for JetBlue. Results round up to the next step.
 - Delta and JetBlue transfers add Amex's fee of $0.0006 per point, up to $99.
 - Finnair Plus is reached through British Airways, [at 1:1](https://www.finnair.com/us-en/finnair-plus/buy--transfer-or-exchange-avios/transfer-avios-between-loyalty-programmes).
 - A deal is **good** at 1.3 times the lowest value you accept per point (1.5¢ unless you change it), **fair** at or above it, and **pay cash** below it.
-- Alaska, American, Copa, Ethiopian, Etihad, Frontier, Japan Airlines, Saudia, Southwest, TAP, Turkish, United and Virgin Australia are reached through Marriott Bonvoy: [3:1, plus 5,000 miles per 60,000 points](https://www.marriott.com/loyalty/redeem/travel/points-to-miles.mi). United gets 10,000, American gets none.
+- Alaska, American, Copa, Ethiopian, Etihad, Frontier, Japan Airlines, Saudia, Southwest, TAP, Turkish and United are reached through Marriott Bonvoy: [3:1, plus 5,000 miles per 60,000 points](https://www.marriott.com/loyalty/redeem/travel/points-to-miles.mi). United gets 10,000, American gets none.
+- Virgin Australia is reached through Singapore KrisFlyer: [1.55:1, at least 5,000 miles](https://www.velocityfrequentflyer.com/partners-offers/airlines/singapore-airlines). Marriott also works, but takes more points.
+- Amex Travel sells flights at 1¢ per point. The Business Platinum's 35% rebate is not included.
 - Programs not on the list show no Amex price. No other indirect routes are assumed.
 
 ## Not included

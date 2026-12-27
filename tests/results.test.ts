@@ -168,6 +168,12 @@ describe('transfer checklist', () => {
     expect(text).toContain('can take two weeks')
     expect(text).not.toContain('Avios')
   })
+  it('explains both steps through KrisFlyer without Marriott terms', () => {
+    const text = steps({ programName: 'Virgin Australia Velocity', milesPerPassenger: 12_500 })
+    expect(text).toContain('Transfer 20,000 points to Singapore KrisFlyer')
+    expect(text).toContain('move 19,375 points to Virgin Australia Velocity. Check that you will get 12,500 miles')
+    expect(text).not.toMatch(/Marriott|two weeks|Avios/)
+  })
   it('says not to transfer when miles already cover it', () =>
     expect(steps({}, { programMiles: { ana: 60_000 } })).toContain('do not transfer anything'))
   it('says to stop when the balance is too low', () =>

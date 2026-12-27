@@ -84,6 +84,8 @@ describe('researched transfer terms', () => {
     ['Alaska Atmos Rewards', 32_500, 83_000], ['Alaska Atmos Rewards', 50_000, 120_000], ['Alaska Atmos Rewards', 100, 3_000],
     ['United MileagePlus', 30_000, 60_000], ['American AAdvantage', 25_000, 75_000],
   ])('through Marriott, %s: %i miles', (name, miles, want) => expect(need(name, miles)).toBe(want))
+  it.each([[12_500, 20_000], [100_000, 155_000], [1_000, 5_000]])('through KrisFlyer, Velocity: %i miles', (miles, want) =>
+    expect(need('Virgin Australia Velocity', miles)).toBe(want))
   it('applies an Amex bonus to the Marriott points, not to the airline miles', () => {
     const alaska = findPartner('Alaska')!
     expect(amexNeeded(25_000, alaska, 2500).amexPoints).toBe(48_000)

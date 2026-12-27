@@ -56,6 +56,7 @@ test('imports results, groups one flight and ranks unknown prices last', async (
   await page.locator('ol ul button').first().click()
   await page.getByLabel(/Cash price/).fill('1300')
   await expect(page.getByText('Each point replaces 2.00¢ of cash')).toBeVisible()
+  await expect(page.getByText('about 130,000 points at 1¢ each')).toBeVisible()
   await expect(page.getByRole('dialog').getByText('Good deal · 2.0¢ per point')).toBeVisible()
   await noSidewaysScroll(page)
   await page.screenshot({ path: `test-results/import-${info.project.name}.png` })

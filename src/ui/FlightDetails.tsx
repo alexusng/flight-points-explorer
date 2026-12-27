@@ -85,7 +85,7 @@ function SaveToTrip({ group, offers, passengers, library, onLibrary }: {
   )
 }
 
-function CashPrice({ offer, fare, onFare }: { offer: AwardOffer; fare: number | undefined; onFare: (fare: number | null) => void }) {
+function CashPrice({ offer, passengers, fare, onFare }: { offer: AwardOffer; passengers: number; fare: number | undefined; onFare: (fare: number | null) => void }) {
   const [text, setText] = useState(fare ? String(fare / 100) : '')
   return (
     <div>
@@ -100,7 +100,11 @@ function CashPrice({ offer, fare, onFare }: { offer: AwardOffer; fare: number | 
           }} />
         <a className="py-2 text-sm" href={cashSearchUrl(offer)} target="_blank" rel="noreferrer">Look it up on Google Flights</a>
       </div>
-      {!fare && <p className="mt-1 text-sm text-muted">Add this to see whether points are worth using.</p>}
+      <p className="mt-1 text-sm text-muted">
+        {fare
+          ? `Or buy that ticket with points on Amex Travel: about ${(fare * passengers).toLocaleString('en-US')} points at 1¢ each${passengers > 1 ? ` for all ${passengers}` : ''}.`
+          : 'Add this to see whether points are worth using.'}
+      </p>
     </div>
   )
 }
@@ -161,7 +165,7 @@ function FlightDetails({ group, selectedId, onClose, offers, passengers, prefs, 
 
         {storageFull && <StorageWarning />}
         <section className="panel space-y-5" aria-label="Your plans">
-          <CashPrice offer={offer} fare={fare} onFare={(next) => onLibrary((current) => setFare(current, key, next))} />
+          <CashPrice passengers={passengers} offer={offer} fare={fare} onFare={(next) => onLibrary((current) => setFare(current, key, next))} />
           <SaveToTrip group={group} offers={offers} passengers={passengers} library={library} onLibrary={onLibrary} />
         </section>
 

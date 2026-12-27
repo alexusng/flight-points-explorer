@@ -41,12 +41,12 @@ export function transferChecklist(item: Evaluated, passengers: number, now = new
     const arriving = relayMiles(move, partner)
     const spare = existingMiles + arriving - totalMiles
     add('name', `Check that the names on your Amex, ${first} and ${offer.programName} accounts match exactly.`)
-    add('wait', `Ask ${offer.programName} whether it can hold the seat. Miles from ${first} often take 2 to 5 days, and can take two weeks.`)
+    add('wait', `Ask ${offer.programName} whether it can hold the seat. ${first === 'Marriott Bonvoy' ? `Miles from ${first} often take 2 to 5 days, and can take two weeks.` : `The second transfer can take a day or two.`}`)
     amount(`${n(hotelPoints(points, bonusBps))} ${first} points`)
     transfer()
     add('move', `On ${first}'s site, move ${n(move)} points to ${offer.programName}. Check that you will get ${n(arriving)} miles. ` +
       `${move > partner.relay.blockPoints && partner.relay.blockBonus ? `Send ${n(partner.relay.blockPoints)} at a time, so each one earns its bonus. ` : ''}` +
-      `${move > MARRIOTT_DAILY_MAX ? `You can move up to ${n(MARRIOTT_DAILY_MAX)} a day. ` : ''}This cannot be undone.`)
+      `${first === 'Marriott Bonvoy' && move > MARRIOTT_DAILY_MAX ? `You can move up to ${n(MARRIOTT_DAILY_MAX)} a day. ` : ''}This cannot be undone.`)
     add('book', `When the miles arrive, book right away.${spare > 0 ? ` You will have ${n(spare)} miles left over.` : ''}`)
     return steps
   }

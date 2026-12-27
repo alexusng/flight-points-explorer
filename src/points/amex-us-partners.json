@@ -14,6 +14,10 @@
     {
       "name": "Marriott",
       "url": "https://www.marriott.com/loyalty/redeem/travel/points-to-miles.mi"
+    },
+    {
+      "name": "Velocity",
+      "url": "https://www.velocityfrequentflyer.com/partners-offers/airlines/singapore-airlines"
     }
   ],
   "exciseFee": {
@@ -214,7 +218,7 @@
       "maxTransfer": null,
       "exciseFee": false,
       "via": null,
-      "note": "Amex's October 2026 article lists Iberia at 1:0.8, but every other source we checked says 1:1. Confirm the rate on Amex's transfer screen.",
+      "note": "Amex's October 2026 article lists Iberia at 1:0.8, but every other source we checked says 1:1. If Amex's transfer screen shows less than 1:1, transfer to British Airways instead and move the Avios to Iberia at 1:1. Iberia may refuse Avios transfers in the first 90 days of an account.",
       "aliases": [
         "iberia",
         "iberia plus",
@@ -582,18 +586,18 @@
     {
       "id": "velocity",
       "name": "Virgin Australia Velocity",
-      "amexUnits": 3,
-      "partnerUnits": 1,
+      "amexUnits": 155,
+      "partnerUnits": 100,
       "minTransfer": 1000,
       "increment": 1000,
       "maxTransfer": null,
       "exciseFee": false,
-      "via": "Marriott Bonvoy",
-      "note": null,
+      "via": "Singapore KrisFlyer",
+      "note": "Two steps: Amex to Singapore KrisFlyer at 1:1, then KrisFlyer to Velocity at 1.55:1, with at least 5,000 miles per transfer. This takes far fewer points than going through Marriott. Your name and date of birth must match on both airline accounts.",
       "relay": {
-        "minPoints": 3000,
-        "blockPoints": 60000,
-        "blockBonus": 5000
+        "minPoints": 5000,
+        "blockPoints": 155000,
+        "blockBonus": 0
       },
       "aliases": [
         "virgin australia",
