@@ -1,13 +1,14 @@
-import { useState } from 'react'
+import { useState, type MouseEvent } from 'react'
 
 // iPadOS reports itself as a Mac, but no Mac has a touch screen.
 const isIos = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes('Mac') && navigator.maxTouchPoints > 1)
 
 // On iOS this address belongs to the ChatGPT app, and falls back to its App Store page, which has an Open button.
 // The plain home page always stays in the browser. A new tab can also keep iOS from switching apps.
-const ASSISTANTS = [
+const ASSISTANTS: { name: string; url: string; target?: string; fill?: (prompt: string) => string }[] = [
   { name: 'Claude', url: 'https://claude.ai/new', target: '_blank' },
-  { name: 'ChatGPT', url: isIos ? 'https://chatgpt.com/open-app' : 'https://chatgpt.com/', target: isIos ? undefined : '_blank' },
+  // ChatGPT only fills in the message when `prompt` is the only parameter. The app also opens for this address.
+  { name: 'ChatGPT', fill: (prompt) => `https://chatgpt.com/?prompt=${encodeURIComponent(prompt)}`, url: isIos ? 'https://chatgpt.com/open-app' : 'https://chatgpt.com/', target: isIos ? undefined : '_blank' },
 ]
 
 /** Copies before the click finishes: the async clipboard API can fail once the new tab takes focus. */
@@ -37,33 +38,46 @@ export function AskButtons({ getPrompt, openAssistant, onAsked }: {
   openAssistant: boolean
   onAsked?: () => void
 }) {
-  const [prompt, setPrompt] = useState<{ text: string; copied: boolean } | null>(null)
+  const [prompt, setPrompt] = useState<{ text: string; copied: boolean; filled: boolean } | null>(null)
 
-  const copy = (): boolean => {
+  const copy = (filled = false): string | null => {
     const text = getPrompt()
-    if (text === null) return false
-    setPrompt({ text, copied: copyNow(text) })
+    if (text === null) return null
+    setPrompt({ text, copied: copyNow(text), filled })
     onAsked?.()
-    return true
+    return text
+  }
+
+  const open = (e: MouseEvent<HTMLAnchorElement>, fill?: (prompt: string) => string) => {
+    const text = copy(fill !== undefined)
+    if (text === null) e.preventDefault()
+    else if (fill) e.currentTarget.href = fill(text)
+  }
+
+  const nextStep = (filled: boolean) => {
+    if (!openAssistant) return 'Prompt copied. Paste it into the same chat.'
+    return filled
+      ? 'Turn on Seats.aero in the chat, then send the prompt. If the message box is empty, paste: the prompt is copied too.'
+      : 'Prompt copied. Turn on Seats.aero in the chat, then paste it.'
   }
 
   return (
     <>
       <div className="flex flex-wrap gap-3">
-        {openAssistant && ASSISTANTS.map(({ name, url, target }) => (
-          <a key={name} href={url} target={target} rel="noreferrer" onClick={(e) => { if (!copy()) e.preventDefault() }}
+        {openAssistant && ASSISTANTS.map(({ name, url, target, fill }) => (
+          <a key={name} href={url} target={target} rel="noreferrer" onClick={(e) => open(e, fill)}
             className="btn-main flex-1 whitespace-nowrap no-underline sm:flex-none">
             Copy and open {name}
           </a>
         ))}
-        <button type="button" className="btn flex-1 whitespace-nowrap sm:flex-none" onClick={copy}>
+        <button type="button" className="btn flex-1 whitespace-nowrap sm:flex-none" onClick={() => copy()}>
           {openAssistant ? 'Just copy' : 'Copy follow-up'}
         </button>
       </div>
       {prompt && (
         <>
           <p role="status" className="mt-3 font-medium text-accent">
-            {prompt.copied ? (openAssistant ? 'Prompt copied. Turn on Seats.aero in the chat, then paste it.' : 'Prompt copied. Paste it into the same chat.') : 'Your browser blocked copying. Copy the prompt below yourself.'}
+            {prompt.copied ? nextStep(prompt.filled) : 'Your browser blocked copying. Copy the prompt below yourself.'}
           </p>
           <details open={!prompt.copied}>
             <summary className="py-2 text-sm font-medium text-accent">Show prompt</summary>

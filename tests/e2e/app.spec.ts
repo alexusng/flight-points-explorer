@@ -167,10 +167,19 @@ test('says when only one direction came back', async ({ page }) => {
 
 test.describe('on an iPhone', () => {
   test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' })
-  test('uses the address that opens the ChatGPT app', async ({ page }) => {
+  test('opens the ChatGPT app with the prompt filled in', async ({ page, context }) => {
+    await context.route('https://chatgpt.com/**', (route) => route.fulfill({ body: 'stub', contentType: 'text/html' }))
     const link = page.getByRole('link', { name: 'Copy and open ChatGPT' })
     await expect(link).toHaveAttribute('href', 'https://chatgpt.com/open-app')
     await expect(link).not.toHaveAttribute('target')
+    await page.getByLabel('To', { exact: true }).fill('HND')
+    await link.click()
+    await page.waitForURL('https://chatgpt.com/?prompt=*')
+    const params = new URL(page.url()).searchParams
+    expect([...params.keys()]).toEqual(['prompt'])
+    expect(params.get('prompt')).toContain('to HND')
+    // Leaving in the same tab is the one outside request allowed here.
+    expect(problems.get(page)!.splice(0)).toEqual([`outside request: ${page.url()}`])
   })
 })
 
@@ -359,10 +368,12 @@ for (const [name, url] of [['Claude', 'https://claude.ai/new'], ['ChatGPT', 'htt
     await page.getByLabel('Nonstop only').check()
     await noSidewaysScroll(page)
     const [opened] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: `Copy and open ${name}` }).click()])
-    await opened.waitForURL(url)
+    await opened.waitForURL((to) => to.origin + to.pathname === url)
+    const filled = new URL(opened.url()).searchParams.get('prompt')
     await opened.close()
     await page.bringToFront()
     const copied = await page.evaluate(() => navigator.clipboard.readText())
+    expect(filled).toBe(name === 'ChatGPT' ? copied : null)
     expect(copied).toContain('operated by: ANA.')
     expect(copied).toContain('Only nonstop flights.')
     await page.screenshot({ path: `test-results/ask-${info.project.name}.png`, fullPage: true })
