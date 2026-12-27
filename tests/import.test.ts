@@ -124,10 +124,11 @@ describe('partly readable replies', () => {
 })
 
 describe('replies with no flights', () => {
-  const reply = (status?: string) => parseImport(JSON.stringify({ version: 2, status, source: 'Seats.aero', columns: COLUMNS, rows: [] }), NOW)
-  it.each([['no_connector', 'could not use Seats.aero, so'], ['failed', 'gave your assistant an error'], ['ok', 'Either'], [undefined, 'Either']])(
+  const reply = (status?: string | null) => parseImport(JSON.stringify({ version: 2, status, source: 'Seats.aero', columns: COLUMNS, rows: [] }), NOW)
+  it.each([['no_connector', 'could not use Seats.aero, so'], ['failed', 'gave your assistant an error'], ['ok', 'Either'], [undefined, 'Either'], [null, 'Either']])(
     'explains status %s', (status, text) =>
-      expect(reply(status)).toEqual({ ok: false, checkConnector: true, errors: [expect.stringContaining(text)] }))
+      expect(reply(status)).toEqual({
+        ok: false, empty: text === 'Either' ? 'none' : 'not_searched', errors: [expect.stringContaining(text)] }))
 })
 
 describe('names', () => {
@@ -137,7 +138,7 @@ describe('names', () => {
     return r.result.offers[0]!
   }
   it.each([
-    ['NH', 'ANA'], ['All Nippon Airways', 'ANA'], ['United', 'United Airlines'], ['delta airlines', 'Delta Air Lines'],
+    ['NH', 'ANA'], ['All Nippon Airways', 'ANA'], ['ANA (All Nippon Airways)', 'ANA'], ['United', 'United Airlines'], ['delta airlines', 'Delta Air Lines'],
     ['AC / NH', 'Air Canada, ANA'], ['Air China', 'Air China'], ['Example Air', 'Example Air'],
   ])('reads airline %s as %s', (from, to) => expect(read({ operatingCarrier: from }).operatingCarrier).toBe(to))
   it.each([['J', 'business'], ['Premium Economy', 'premium_economy'], ['First Class', 'first']])('reads cabin %s as %s', (from, to) =>
@@ -145,6 +146,8 @@ describe('names', () => {
   it('uses one name per program', () => expect(read({ programName: 'aeroplan' }).programName).toBe('Air Canada Aeroplan'))
   it('counts stops from the connections when they are missing', () => {
     expect(read({ stops: null, connections: 'YYZ, NRT' }).stops).toBe(2)
+    expect(read({ stops: null, connections: 'YYZ/NRT' }).stops).toBe(2)
+    expect(read({ stops: null, connections: 'none' }).stops).toBeNull()
     expect(read({ stops: null, connections: null }).stops).toBeNull()
   })
 })

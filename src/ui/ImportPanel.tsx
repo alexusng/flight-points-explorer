@@ -3,8 +3,10 @@ import type { ImportResult } from '../domain/types'
 import { MAX_IMPORT_CHARS, parseImport } from '../import/parse'
 import { ConnectorSetup } from './ConnectorSetup'
 
-export function ImportPanel({ ready, onImport }: {
+export function ImportPanel({ ready, followUp = false, onImport }: {
   ready: boolean
+  /** Asking for the rest of a search, where an empty reply usually means there is no more. */
+  followUp?: boolean
   onImport: (result: ImportResult, text: string) => void
 }) {
   const [text, setText] = useState('')
@@ -15,8 +17,9 @@ export function ImportPanel({ ready, onImport }: {
   const submit = (value: string) => {
     const outcome = parseImport(value)
     if (outcome.ok) return onImport(outcome.result, value)
-    setErrors(outcome.errors)
-    setCheckConnector(outcome.checkConnector ?? false)
+    const finished = followUp && outcome.empty === 'none'
+    setErrors(finished ? ['The reply has no more flights, so you probably have them all.'] : outcome.errors)
+    setCheckConnector(outcome.empty !== undefined && !finished)
   }
 
   const paste = async () => {

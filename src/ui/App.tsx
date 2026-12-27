@@ -191,7 +191,7 @@ export function App() {
                     </p>
                     <AskButtons getPrompt={() => FOLLOW_UP_PROMPT} openAssistant={false} />
                     <div className="mt-4">
-                      <ImportPanel ready={false} onImport={(result, text) => showImport(result, text, true, saved.session.filters)} />
+                      <ImportPanel ready={false} followUp onImport={(result, text) => showImport(result, text, true, saved.session.filters)} />
                     </div>
                     <p className="mt-2 text-sm text-muted">
                       You can also start a new search for other dates, cabins or airlines, and add it to these.

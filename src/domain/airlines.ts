@@ -23,7 +23,10 @@ const normalize = (name: string) =>
 
 const byName = new Map(DATA.flatMap(([name, ...others]) => [name, ...others].map((n) => [normalize(n), name] as const)))
 
+/** Also reads names with a note after them, such as "ANA (All Nippon Airways)". */
+const airlineName = (text: string) => byName.get(normalize(text)) ?? byName.get(normalize(text.replace(/\(.*?\)/g, ''))) ?? text
+
 /** One name per airline, so filters match however the source wrote it. Unknown airlines are left as they are. */
 export function airlineNames(text: string): string[] {
-  return [...new Set(text.split(/[,;/]/).map((part) => part.trim()).filter(Boolean).map((part) => byName.get(normalize(part)) ?? part))]
+  return [...new Set(text.split(/[,;/]/).map((part) => part.trim()).filter(Boolean).map(airlineName))]
 }

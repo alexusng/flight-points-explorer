@@ -64,7 +64,7 @@ export type ImportFile = { version: 1; source: string; offers: z.input<typeof of
 
 // Results are checked one at a time later, so a bad one does not cost the user the rest.
 const items = z.array(z.unknown()).max(MAX_OFFERS, `at most ${MAX_OFFERS} offers per import`)
-const status = z.string().optional()
+const status = z.string().nullish()
 const namedSchema = z.object({ version: z.literal(1), status, source: text, offers: items })
 const compactSchema = z.object({ version: z.literal(2), status, source: text, columns: z.array(z.enum(COLUMNS)), rows: items })
 
@@ -83,7 +83,7 @@ function readRow(row: unknown, columns: readonly string[]): Offer | string[] {
   return readNamed({ ...offer, taxes })
 }
 
-function emptyReason(status: string | undefined): string {
+function emptyReason(status: string | null | undefined): string {
   if (status === 'no_connector') return 'Your assistant could not use Seats.aero, so it did not search.'
   if (status === 'failed') return 'Seats.aero gave your assistant an error. Try again in a few minutes.'
   return 'The reply has no flights. Either there are none to find, or your assistant could not use Seats.aero.'
@@ -92,7 +92,7 @@ function emptyReason(status: string | undefined): string {
 const summarize = (errors: string[]) =>
   errors.length > 5 ? [...errors.slice(0, 5), `…and ${errors.length - 5} more`] : errors
 
-export type ImportOutcome = { ok: true; result: ImportResult } | { ok: false; errors: string[]; checkConnector?: boolean }
+export type ImportOutcome = { ok: true; result: ImportResult } | { ok: false; errors: string[]; empty?: 'none' | 'not_searched' }
 
 /** Chat assistants usually wrap JSON in prose or a code fence. */
 function extractJson(input: string): string {
@@ -140,7 +140,7 @@ export function parseImport(input: string, now = new Date()): ImportOutcome {
   const offers = read.filter((r): r is Offer => !Array.isArray(r))
   const problems = read.flatMap((r, i) => (Array.isArray(r) ? r.map((message) => `Result ${i + 1}, ${message}`) : []))
   if (problems.length && !offers.length) return { ok: false, errors: summarize(problems) }
-  if (!offers.length) return { ok: false, errors: [emptyReason(data.status)], checkConnector: true }
+  if (!offers.length) return { ok: false, errors: [emptyReason(data.status)], empty: data.status === 'no_connector' || data.status === 'failed' ? 'not_searched' : 'none' }
 
   const unique = [...new Map(offers.map((offer) => [JSON.stringify(offer), offer])).values()]
   const today = todayLocal(now)
@@ -172,7 +172,7 @@ export function parseImport(input: string, now = new Date()): ImportOutcome {
         departureAt: o.departureAt ?? null,
         arrivalAt: o.arrivalAt ?? null,
         durationMinutes: o.durationMinutes ?? null,
-        stops: o.stops ?? (o.connections ? o.connections.split(',').length : null),
+        stops: o.stops ?? o.connections?.match(/\b[A-Z]{3}\b/g)?.length ?? null,
         connections: o.connections ?? null,
         aircraft: o.aircraft ?? null,
         cabin: o.cabin,
