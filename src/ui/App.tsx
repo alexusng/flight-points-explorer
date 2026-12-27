@@ -18,6 +18,7 @@ import { SearchForm } from './SearchForm'
 import { Settings } from './Settings'
 import { StorageWarning } from './StorageWarning'
 import { Trips } from './Trips'
+import { useUpdateReady } from './update'
 
 type Session = { imports: { text: string; at: string }[]; passengers: number; filters: Filters; route: Route | null }
 
@@ -81,6 +82,7 @@ function Step({ number, title, children }: { number: number; title: string; chil
 
 export function App() {
   const hash = useHash()
+  const updateReady = useUpdateReady()
   const [prefs, setPrefs] = useState(loadPrefs)
   const [saved, setSaved] = useState(restoreSession)
   const [draft, setDraft] = useState(loadDraft)
@@ -214,6 +216,12 @@ export function App() {
       </header>
 
       <main className="mx-auto max-w-3xl px-4 pt-5 pb-[max(2rem,env(safe-area-inset-bottom))]">
+        {updateReady && (
+          <div role="status" className="note mb-4 flex flex-wrap items-center justify-between gap-3">
+            A new version is ready.
+            <button type="button" className="btn" onClick={() => location.reload()}>Update now</button>
+          </div>
+        )}
         {storageFull && <div className="mb-4"><StorageWarning /></div>}
         {view === '#settings' ? <Settings prefs={prefs} onChange={updatePrefs} onClear={clearAll} />
           : view === '#trips' ? <Trips library={library} prefs={prefs} storageFull={storageFull} onLibrary={updateLibrary} />

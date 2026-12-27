@@ -4,7 +4,7 @@ import { isIsoDate, todayLocal } from '../domain/dates'
 import { flightKey, offerIdentity } from '../domain/flight'
 import { toMinor } from '../domain/money'
 import { COLUMNS, FOLLOW_UP_OPENING, PROMPT_OPENING } from './prompt'
-import { findPartner } from '../points/partners'
+import { programLabel } from '../points/partners'
 import { CABINS, type AwardOffer, type Cabin, type ImportResult } from '../domain/types'
 
 export const MAX_IMPORT_CHARS = 1_000_000
@@ -163,7 +163,7 @@ export function parseImport(input: string, now = new Date()): ImportOutcome {
       offers: unique.map((o, index): AwardOffer => ({
         id: `import-${index}`,
         sourceName: source,
-        programName: findPartner(o.programName)?.name ?? o.programName,
+        programName: programLabel(o.programName),
         origin: o.origin,
         destination: o.destination,
         departureDate: o.departureDate,

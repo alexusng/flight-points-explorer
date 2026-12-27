@@ -45,3 +45,12 @@ const byName = new Map(PARTNERS.flatMap((p) => [p.id, p.name, ...p.aliases].map(
 export function findPartner(programName: string): Program | null {
   return byName.get(normalize(programName)) ?? null
 }
+
+/** Programs with no route from Amex that Seats.aero sends as short codes. See https://developers.seats.aero/reference/concepts-copy */
+const OTHER_NAMES = new Map([
+  ['azul', 'Azul TudoAzul'], ['eurobonus', 'SAS EuroBonus'], ['lufthansa', 'Lufthansa Miles & More'], ['smiles', 'GOL Smiles'],
+  ['spirit', 'Spirit Airlines'],
+])
+
+/** One readable name per program. Unknown programs are left as the source wrote them. */
+export const programLabel = (name: string): string => findPartner(name)?.name ?? OTHER_NAMES.get(normalize(name)) ?? name

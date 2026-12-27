@@ -66,7 +66,8 @@
       "note": null,
       "aliases": [
         "aeromexico",
-        "club premier"
+        "club premier",
+        "aeromexico club premier"
       ]
     },
     {
@@ -266,7 +267,8 @@
         "privilege club",
         "qatar",
         "qatar airways",
-        "qatar airways avios"
+        "qatar airways avios",
+        "qatar privilege club"
       ]
     },
     {
@@ -487,6 +489,116 @@
         "united",
         "united airlines",
         "united airlines mileageplus"
+      ]
+    },
+    {
+      "id": "copa",
+      "name": "Copa ConnectMiles",
+      "amexUnits": 3,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFee": false,
+      "via": "Marriott Bonvoy",
+      "note": null,
+      "relay": {
+        "minPoints": 3000,
+        "blockPoints": 60000,
+        "blockBonus": 5000
+      },
+      "aliases": [
+        "connectmiles",
+        "copa",
+        "copa airlines",
+        "copa airlines connectmiles"
+      ]
+    },
+    {
+      "id": "ethiopian",
+      "name": "Ethiopian ShebaMiles",
+      "amexUnits": 3,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFee": false,
+      "via": "Marriott Bonvoy",
+      "note": null,
+      "relay": {
+        "minPoints": 3000,
+        "blockPoints": 60000,
+        "blockBonus": 5000
+      },
+      "aliases": [
+        "shebamiles",
+        "ethiopian airlines",
+        "ethiopian airlines shebamiles"
+      ]
+    },
+    {
+      "id": "frontier",
+      "name": "Frontier Miles",
+      "amexUnits": 3,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFee": false,
+      "via": "Marriott Bonvoy",
+      "note": null,
+      "relay": {
+        "minPoints": 3000,
+        "blockPoints": 60000,
+        "blockBonus": 5000
+      },
+      "aliases": [
+        "frontier airlines",
+        "frontier airlines frontier miles"
+      ]
+    },
+    {
+      "id": "saudia",
+      "name": "Saudia AlFursan",
+      "amexUnits": 3,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFee": false,
+      "via": "Marriott Bonvoy",
+      "note": null,
+      "relay": {
+        "minPoints": 3000,
+        "blockPoints": 60000,
+        "blockBonus": 5000
+      },
+      "aliases": [
+        "alfursan",
+        "saudi alfursan",
+        "saudia airlines"
+      ]
+    },
+    {
+      "id": "velocity",
+      "name": "Virgin Australia Velocity",
+      "amexUnits": 3,
+      "partnerUnits": 1,
+      "minTransfer": 1000,
+      "increment": 1000,
+      "maxTransfer": null,
+      "exciseFee": false,
+      "via": "Marriott Bonvoy",
+      "note": null,
+      "relay": {
+        "minPoints": 3000,
+        "blockPoints": 60000,
+        "blockBonus": 5000
+      },
+      "aliases": [
+        "virgin australia",
+        "velocity frequent flyer",
+        "virgin australia velocity frequent flyer"
       ]
     }
   ]

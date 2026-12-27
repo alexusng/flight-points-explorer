@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { amexNeeded, milesCredited, relayPointsNeeded, hasRelay, type TransferTerms } from '../src/points/convert'
-import { exciseFeeMinor, findPartner, PARTNERS } from '../src/points/partners'
+import { exciseFeeMinor, findPartner, PARTNERS, programLabel } from '../src/points/partners'
 import { centsPerPoint } from '../src/points/value'
 
 const terms = (amexUnits: number, partnerUnits: number, extra: Partial<TransferTerms> = {}): TransferTerms => ({
@@ -47,12 +47,30 @@ describe('amexNeeded', () => {
 })
 
 describe('partners', () => {
-  it('has 25 programs whose aliases are unambiguous', () => {
-    expect(PARTNERS).toHaveLength(25)
+  it('has 30 programs whose aliases are unambiguous', () => {
+    expect(PARTNERS).toHaveLength(30)
     for (const p of PARTNERS) for (const n of [p.name, p.id, ...p.aliases]) expect(findPartner(n)?.id).toBe(p.id)
   })
-  it.each(['Korean Air SKYPASS', 'Avios', 'Virgin Australia Velocity', ''])(
+  it.each(['Korean Air SKYPASS', 'Avios', 'smiles', ''])(
     'does not claim a transfer to %s', (name) => expect(findPartner(name)).toBeNull())
+})
+
+// Every code and name in Seats.aero's own list.
+describe('Seats.aero program names', () => {
+  it.each([
+    ['eurobonus', 'SAS EuroBonus', false], ['virginatlantic', 'Virgin Atlantic Flying Club', true], ['aeromexico', 'Aeromexico Club Premier', true],
+    ['american', 'American Airlines', true], ['delta', 'Delta SkyMiles', true], ['etihad', 'Etihad Guest', true], ['united', 'United MileagePlus', true],
+    ['emirates', 'Emirates Skywards', true], ['aeroplan', 'Air Canada Aeroplan', true], ['alaska', 'Alaska Mileage Plan', true],
+    ['velocity', 'Virgin Australia Velocity', true], ['qantas', 'Qantas Frequent Flyer', true], ['connectmiles', 'Copa ConnectMiles', true],
+    ['azul', 'Azul TudoAzul', false], ['smiles', 'GOL Smiles', false], ['flyingblue', 'Air France/KLM Flying Blue', true], ['jetblue', 'JetBlue TrueBlue', true],
+    ['qatar', 'Qatar Privilege Club', true], ['turkish', 'Turkish Miles & Smiles', true], ['singapore', 'Singapore KrisFlyer', true],
+    ['ethiopian', 'Ethiopian ShebaMiles', true], ['saudia', 'Saudi AlFursan', true], ['finnair', 'Finnair Plus', true],
+    ['lufthansa', 'Lufthansa Miles & More', false], ['frontier', 'Frontier Airlines', true], ['spirit', 'Spirit Airlines', false],
+  ])('reads %s and "%s" as the same program', (code, name, reachable) => {
+    expect(programLabel(code)).toBe(programLabel(name))
+    expect(programLabel(code)).not.toBe(code)
+    expect(findPartner(code) !== null).toBe(reachable)
+  })
 })
 
 describe('researched transfer terms', () => {

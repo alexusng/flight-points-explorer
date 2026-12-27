@@ -512,3 +512,17 @@ test('prices Alaska through Marriott and explains both steps', async ({ page }, 
   await dialog.getByText('Transfer checklist').scrollIntoViewIfNeeded()
   await page.screenshot({ path: `test-results/alaska-${info.project.name}.png` })
 })
+
+test('offers a new version only when there is one', async ({ page }, info) => {
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true)
+  await expect(page.getByText('A new version is ready.')).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByText('A new version is ready.')).toHaveCount(0)
+  await page.evaluate(() => navigator.serviceWorker.dispatchEvent(new Event('controllerchange')))
+  await expect(page.getByText('A new version is ready.')).toBeVisible()
+  await noSidewaysScroll(page)
+  await page.screenshot({ path: `test-results/update-${info.project.name}.png` })
+  await page.getByRole('button', { name: 'Update now' }).click()
+  await expect(page.getByText('A new version is ready.')).toHaveCount(0)
+})

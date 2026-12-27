@@ -206,6 +206,12 @@ describe('library', () => {
     damaged.trips.push({ flights: [{ offers: [{}] }] }, null as never)
     expect(loadLibrary({ getItem: () => JSON.stringify(damaged) })).toEqual(lib)
   })
+  it('names a program saved as a short code, so a new import updates it', () => {
+    const old = saveFlight(EMPTY_LIBRARY, 'Houston', { ...a, offers: [offer({ programName: 'alaska' })] }, 1)
+    const lib = loadLibrary({ getItem: () => JSON.stringify(old) })
+    const [saved] = refreshTrips(lib, [offer({ programName: 'Alaska Atmos Rewards', milesPerPassenger: 9_000 })]).trips[0]!.flights
+    expect(saved!.offers.map((o) => [o.programName, o.milesPerPassenger])).toEqual([['Alaska Atmos Rewards', 9_000]])
+  })
   it('remembers checklist steps', () => {
     const lib = setTick(setTick(EMPTY_LIBRARY, 'a', 'seats', true), 'a', 'transfer', true)
     expect(lib.ticks).toEqual({ a: ['seats', 'transfer'] })

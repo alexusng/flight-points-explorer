@@ -3,6 +3,7 @@ import { saveKey } from './domain/flight'
 import { MAX_PASSENGERS } from './domain/search'
 import { CABINS, type AwardOffer } from './domain/types'
 import { mergeImports } from './import/parse'
+import { programLabel } from './points/partners'
 import { LIBRARY_KEY } from './preferences'
 
 const MAX_ENTRIES = 300
@@ -54,6 +55,8 @@ export function loadLibrary(storage: Pick<Storage, 'getItem'> = localStorage): L
       const trip = raw as { flights?: unknown } | null
       const flights = list(trip?.flights).flatMap((flight) => {
         const offers = list((flight as { offers?: unknown } | null)?.offers).flatMap((offer) => valid(offerSchema, offer))
+          // Saved before the app knew this program's name. Without this, a new import would add a second copy of it.
+          .map((offer) => ({ ...offer, programName: programLabel(offer.programName) }))
         return valid(flightSchema, { ...(flight as object), offers })
       })
       return flights.length ? valid(tripSchema, { ...trip, flights }) : []
