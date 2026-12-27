@@ -12,7 +12,9 @@ The app does not search airlines itself. You bring the results:
 
 If the list looks short, use **Get more results** at the bottom, or start a new search and tick **Add to my current results**.
 
-The assistant only fetches and copies. Filtering, sorting, removing repeats, matching airline and program names, and all points math happen in the app's own code.
+Open a flight to add its cash price and save it to a trip. The app then says whether points are worth using, and compares saved flights side by side.
+
+The assistant only fetches and copies. Filtering, sorting, removing repeats, matching airline and program names, deal verdicts, transfer checklists and all points math happen in the app's own code.
 
 The assistant can still make mistakes, and Seats.aero data is cached. Check the seat with the airline before you transfer points.
 
@@ -64,7 +66,7 @@ To roll back, run `git revert HEAD` and push.
 
 ## Privacy
 
-- Points, miles, bonuses, your last search and imported results are in `localStorage`, and stay after you close the app. Settings → Clear everything removes them.
+- Points, miles, bonuses, your last search, saved trips, cash prices, checklists and imported results are in `localStorage`, and stay after you close the app. Settings → Clear everything removes them.
 - Browser storage is shared by every site on the same `YOUR_USERNAME.github.io` address, so only publish code you trust there.
 - The page's security policy stops it from sending data to other sites. The offline cache holds only the app's own files.
 
@@ -76,6 +78,7 @@ Rates live in `src/points/amex-us-partners.json`, checked 2026-12-26 against [Am
 - Steps and minimums are 1,000 points, or 250 for JetBlue. Results round up to the next step.
 - Delta and JetBlue transfers add Amex's fee of $0.0006 per point, up to $99.
 - Finnair Plus is reached through British Airways, [at 1:1](https://www.finnair.com/us-en/finnair-plus/buy--transfer-or-exchange-avios/transfer-avios-between-loyalty-programmes).
+- A deal is **good** at 1.3 times the lowest value you accept per point (1.5¢ unless you change it), **fair** at or above it, and **pay cash** below it.
 - Programs not on the list show no Amex price. No other indirect transfers are assumed.
 
 ## Not included

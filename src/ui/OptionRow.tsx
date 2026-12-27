@@ -1,9 +1,11 @@
-import { useState, type ReactNode } from 'react'
-import { formatTimestamp } from '../domain/dates'
+import type { ReactNode } from 'react'
+import { describeAge, formatTimestamp, hoursSince, STALE_HOURS } from '../domain/dates'
 import { formatMoney } from '../domain/money'
+import { transferChecklist } from '../points/checklist'
 import type { Transfer } from '../points/convert'
 import { PARTNER_DATA } from '../points/partners'
-import { centsPerPoint, totalTaxesMinor } from '../points/value'
+import { totalTaxesMinor } from '../points/value'
+import { judge, VERDICT_LABELS, type Verdict } from '../points/verdict'
 import type { Evaluated } from '../results'
 
 const n = (value: number) => value.toLocaleString('en-US')
@@ -16,9 +18,29 @@ function feesLabel({ offer }: Evaluated): string {
   return `${formatMoney(amountMinor, currency)}${suffix}`
 }
 
+type OptionProps = {
+  item: Evaluated
+  passengers: number
+  /** Cash price for one traveler, in US cents. */
+  fare: number | undefined
+  minCents: number
+}
+
+const VERDICT_STYLES = { good: 'bg-accent text-on-accent', fair: 'bg-tint text-ink', cash: 'bg-warn-bg text-warn' }
+
+function VerdictTag({ verdict }: { verdict: Verdict | null }) {
+  if (!verdict || verdict.kind === 'unknown') return null
+  return (
+    <span className={`justify-self-start rounded-full px-2 py-0.5 text-xs font-medium ${VERDICT_STYLES[verdict.kind]}`}>
+      {VERDICT_LABELS[verdict.kind]} · {verdict.cents.toFixed(1)}¢ per point
+    </span>
+  )
+}
+
 /** One way to book, in brief. Shared by the result card and the details view. */
-export function OptionSummary({ item, passengers }: { item: Evaluated; passengers: number }) {
-  const { offer, partner, cost, seatCheck } = item
+export function OptionSummary({ item, passengers, fare, minCents }: OptionProps) {
+  const verdict = fare ? judge(item, passengers, fare, minCents) : null
+  const { offer, partner, cost, seatCheck, bookable } = item
   const seats = offer.seats === null ? 'seats unknown' : `${offer.seats} seat${offer.seats === 1 ? '' : 's'}`
   return (
     <span className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-0.5 text-left">
@@ -31,10 +53,15 @@ export function OptionSummary({ item, passengers }: { item: Evaluated; passenger
       <span className="self-start text-right text-sm text-muted">
         {cost ? 'Amex points' : partner ? 'price unknown' : 'no Amex transfer'}
       </span>
+      {offer.observedAt && hoursSince(offer.observedAt) >= STALE_HOURS && (
+        <span className="col-span-2 text-sm text-warn">Last seen {describeAge(offer.observedAt)}</span>
+      )}
+      <VerdictTag verdict={verdict} />
       {partner?.via && <span className="col-span-2 text-sm text-muted">Transfer through {partner.via}</span>}
       {cost && cost.exciseFeeMinor > 0 && (
         <span className="col-span-2 text-sm text-muted">Plus {formatMoney(cost.exciseFeeMinor, 'USD')} Amex transfer fee</span>
       )}
+      {!bookable && seatCheck !== 'too_few' && <span className="col-span-2 text-sm font-medium text-bad">This flight has left</span>}
       {seatCheck === 'too_few' && <span className="col-span-2 text-sm font-medium text-bad">Not enough seats for {passengers}</span>}
       {seatCheck === 'unknown' && passengers > 1 && (
         <span className="col-span-2 text-sm font-medium text-warn">May not have {passengers} seats</span>
@@ -55,23 +82,22 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-export function OptionDetails({ item, passengers, open }: { item: Evaluated; passengers: number; open: boolean }) {
-  const { offer, partner, cost, totalMiles, existingMiles, bonusBps } = item
-  const [cash, setCash] = useState('')
-  const cashFare = Number(cash)
-  const value = cost && cash && Number.isFinite(cashFare) && cashFare > 0
-    ? centsPerPoint({
-        cashFareTotalMinor: Math.round(cashFare * 100), cashCurrency: 'USD',
-        taxes: offer.taxes, passengers, grossAmexPoints: cost.gross.amexPoints, transferFeeMinor: cost.grossExciseFeeMinor,
-      })
-    : null
+export function OptionDetails({ item, passengers, fare, minCents, open, ticks, onTick }: OptionProps & {
+  open: boolean
+  /** IDs of the checklist steps already done. */
+  ticks: string[]
+  onTick: (step: string, done: boolean) => void
+}) {
+  const { offer, partner, cost, totalMiles, existingMiles, bonusBps, overallMinor } = item
+  const verdict = fare ? judge(item, passengers, fare, minCents) : null
+  const steps = transferChecklist(item, passengers)
   const taxTotal = totalTaxesMinor(offer.taxes, passengers)
 
   return (
     <li className="border-t border-line first:border-t-0">
       <details open={open} className="group">
         <summary className="block list-none px-4 py-3 hover:bg-tint">
-          <OptionSummary item={item} passengers={passengers} />
+          <OptionSummary item={item} passengers={passengers} fare={fare} minCents={minCents} />
           <span className="mt-1 flex items-center gap-1 text-sm font-medium text-accent">
             How the points add up
             <svg viewBox="0 0 12 12" className="size-3 group-open:rotate-180" aria-hidden="true">
@@ -81,6 +107,13 @@ export function OptionDetails({ item, passengers, open }: { item: Evaluated; pas
         </summary>
 
         <div className="space-y-4 bg-page px-4 py-4 text-sm">
+          {verdict && (
+            <p role="status" className="text-base">
+              {verdict.kind === 'unknown'
+                ? <>No verdict: {verdict.reason}.</>
+                : <><strong>{VERDICT_LABELS[verdict.kind]}.</strong> Each point replaces {verdict.cents.toFixed(2)}¢ of cash. Your minimum is {minCents}¢.</>}
+            </p>
+          )}
           {!partner && (
             <p>Amex has no transfer to {offer.programName} on our list, so there is no Amex price. You would need miles there already.</p>
           )}
@@ -100,6 +133,7 @@ export function OptionDetails({ item, passengers, open }: { item: Evaluated; pas
             <Line label={`Taxes and fees for ${passengers}`}>
               {offer.taxes && taxTotal !== null ? formatMoney(taxTotal, offer.taxes.currency) : 'Unknown'}
             </Line>
+            {overallMinor !== null && <Line label={`Overall, with points and miles held at ${minCents}¢`}>{formatMoney(overallMinor, 'USD')}</Line>}
             <Line label="Seats last seen">{offer.observedAt ? formatTimestamp(offer.observedAt) : 'Unknown'}</Line>
             <Line label="Imported">{formatTimestamp(offer.importedAt)}</Line>
           </dl>
@@ -116,21 +150,21 @@ export function OptionDetails({ item, passengers, open }: { item: Evaluated; pas
               {cost.incremental.exceedsMax && <p className="text-bad">This is above the most you can transfer to this program.</p>}
             </div>
           )}
-          {cost && (
-            <div>
-              <label className="label" htmlFor={`cash-${offer.id}`}>
-                Cash price of the same flight and cabin, {passengers === 1 ? '1 traveler' : `all ${passengers} travelers`} (USD)
-              </label>
-              <input id={`cash-${offer.id}`} className="field max-w-48" inputMode="decimal" value={cash}
-                onChange={(e) => setCash(e.target.value.replace(/[^\d.]/g, ''))} />
-              {value && (
-                <p className="mt-2" role="status">
-                  {'cents' in value
-                    ? <>Worth <strong>{value.cents.toFixed(2)}¢ per Amex point</strong>, after fees.</>
-                    : <>Can’t work out a value: {value.unavailable}.</>}
-                </p>
-              )}
-            </div>
+          {steps.length > 0 && (
+            <details className="rounded-xl border border-line bg-card">
+              <summary className="px-4 py-3 text-base font-semibold">Transfer checklist</summary>
+              <ol className="space-y-1 px-4 pb-4">
+                {steps.map((step) => (
+                  <li key={step.id}>
+                    <label className="flex gap-3 py-2">
+                      <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-accent" checked={ticks.includes(step.id)}
+                        onChange={(e) => onTick(step.id, e.target.checked)} />
+                      <span>{step.text}</span>
+                    </label>
+                  </li>
+                ))}
+              </ol>
+            </details>
           )}
           {offer.bookingUrl && (
             <p>

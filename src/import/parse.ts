@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { airlineNames } from '../domain/airlines'
 import { isIsoDate, todayLocal } from '../domain/dates'
-import { flightKey } from '../domain/flight'
+import { flightKey, offerIdentity } from '../domain/flight'
 import { toMinor } from '../domain/money'
 import { COLUMNS, FOLLOW_UP_OPENING, PROMPT_OPENING } from './prompt'
 import { findPartner } from '../points/partners'
@@ -212,8 +212,7 @@ export function mergeImports(results: ImportResult[]): ImportResult {
       return !checks || (old.observedAt !== null && checks.includes(old.observedAt))
     }))
     for (const offer of result.offers) {
-      const identity = JSON.stringify({ ...offer, id: null, importedAt: null, observedAt: null, bookingUrl: null })
-      offers.set(identity, { ...offer, id: `${batch}-${offer.id}` })
+      offers.set(offerIdentity(offer), { ...offer, id: `${batch}-${offer.id}` })
     }
   })
   return {

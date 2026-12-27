@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { airportName } from '../domain/airports'
 import { formatDate } from '../domain/dates'
 import { CABIN_LABELS } from '../domain/types'
@@ -26,11 +27,14 @@ function Stop({ code, local, departureDate, end = false }: { code: string; local
   )
 }
 
-export function FlightCard({ group, passengers, best, onOpen }: {
+export function FlightCard({ group, passengers, best = false, fare, minCents, onOpen, children }: {
   group: Evaluated[]
   passengers: number
-  best: boolean
+  best?: boolean
+  fare: number | undefined
+  minCents: number
   onOpen: (offerId: string) => void
+  children?: ReactNode
 }) {
   const { offer } = group[0]!
   const { durationMinutes: minutes, stops } = offer
@@ -64,12 +68,13 @@ export function FlightCard({ group, passengers, best, onOpen }: {
         {group.map((item) => (
           <li key={item.offer.id} className="border-t border-dashed border-line">
             <button type="button" className="w-full px-4 py-3 hover:bg-tint" onClick={() => onOpen(item.offer.id)}>
-              <OptionSummary item={item} passengers={passengers} />
+              <OptionSummary item={item} passengers={passengers} fare={fare} minCents={minCents} />
               <span className="mt-1 block text-left text-sm font-medium text-accent">Flight details</span>
             </button>
           </li>
         ))}
       </ul>
+      {children}
     </li>
   )
 }

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { loadDraft, newDraft } from '../src/draft'
+import { saveKey } from '../src/domain/flight'
+import { EMPTY_LIBRARY, loadLibrary, refreshTrips, removeFlight, saveFlight, setFare, setTick } from '../src/library'
+import { transferChecklist } from '../src/points/checklist'
+import { judge } from '../src/points/verdict'
 import { DEFAULT_PREFS, loadPrefs, type Preferences } from '../src/preferences'
 import { applyFilters, evaluate, filtersFor, groupByFlight, NO_FILTERS, sortResults } from '../src/results'
 import type { AwardOffer } from '../src/domain/types'
@@ -113,4 +117,106 @@ describe('loadDraft', () => {
   it('starts fresh when it is missing or corrupt', () => {
     for (const value of [null, { query: {} }]) expect(load(value)).toEqual(draft)
   })
+})
+
+describe('verdict and overall cost', () => {
+  const verdict = (cash: number, o = offer(), pax = 1) => judge(run(o, {}, pax), pax, cash, 1.5)
+  it.each([
+    [118_000, 'good'], [117_900, 'fair'], [91_000, 'fair'], [90_900, 'cash'], [500, 'cash'],
+  ])('%i cents of cash against 60,000 points and $10 tax is %s', (cash, kind) => expect(verdict(cash).kind).toBe(kind))
+  it('scales the per-traveler cash price to the party', () => expect(verdict(118_000, offer(), 2)).toEqual(verdict(118_000)))
+  it('gives no verdict on a flight that cannot be booked', () => {
+    expect(verdict(118_000, offer({ departureDate: '2027-01-09' }))).toEqual({ kind: 'unknown', reason: 'this flight has left' })
+    expect(verdict(118_000, offer({ seats: 0 }))).toEqual({ kind: 'unknown', reason: 'there are not enough seats' })
+  })
+  it('values miles already held, but charges no fee when nothing is transferred', () => {
+    const item = run(offer({ programName: 'Delta SkyMiles' }), { programMiles: { delta: 60_000 } })
+    expect(item.overallMinor).toBe(91_000)
+    expect(judge(item, 1, 91_000, 1.5).kind).toBe('fair')
+  })
+  it('gives no verdict on missing facts', () => {
+    expect(verdict(100_000, offer({ taxes: null })).kind).toBe('unknown')
+    expect(verdict(100_000, offer({ programName: 'United' })).kind).toBe('unknown')
+  })
+  it('ranks high fees below a few more points', () => {
+    const tax = (amountMinor: number, currency = 'USD') => ({ taxes: { amountMinor, currency, scope: 'total' as const } })
+    const items = [offer({ id: 'cad', ...tax(1, 'CAD') }), offer({ id: 'fees', ...tax(80_000) }), offer({ id: 'cheap', milesPerPassenger: 70_000, ...tax(600) })].map((o) => run(o))
+    expect(sortResults(items, 'overall').map((i) => i.offer.id)).toEqual(['cheap', 'fees', 'cad'])
+    expect(items[2]!.overallMinor).toBe(105_600)
+  })
+})
+
+describe('transfer checklist', () => {
+  const now = new Date('2027-01-10T12:00:00Z')
+  const steps = (o: Partial<AwardOffer>, prefs: Partial<Preferences> = {}) => transferChecklist(run(offer(o), prefs), 1, now).map((s) => s.text).join('\n')
+  it('states the exact transfer, fee, leftover miles and seat age', () => {
+    const text = steps({ programName: 'JetBlue TrueBlue', milesPerPassenger: 10_100, observedAt: '2027-01-07T12:00:00Z' })
+    expect(text).toContain('last seen 3 days ago, so it may be gone')
+    expect(text).toContain('12,750 points become 10,200 miles')
+    expect(text).toContain('$7.65')
+    expect(text).toContain('100 miles left over')
+  })
+  it('adds the middle step for Finnair', () => {
+    const text = steps({ programName: 'Finnair Plus' })
+    expect(text).toContain('Transfer 60,000 points to British Airways')
+    expect(text).toMatch(/Move 60,000 Avios from British Airways.* to Finnair Plus/)
+  })
+  it('says not to transfer when miles already cover it', () =>
+    expect(steps({}, { programMiles: { ana: 60_000 } })).toContain('do not transfer anything'))
+  it('says to stop when the balance is too low', () =>
+    expect(steps({}, { amexBalance: 10_000 })).toMatch(/^You are 50,000 Amex points short. Do not transfer/))
+  it('is empty without an Amex price, or when the flight cannot be booked', () => {
+    for (const change of [{ programName: 'United' }, { seats: 0 }, { departureDate: '2027-01-09' }]) expect(steps(change)).toBe('')
+  })
+})
+
+describe('library', () => {
+  const flight = (o = offer()) => ({ key: saveKey(o), offers: [o], note: '' })
+  const [a, b] = [flight(), flight(offer({ flightNumber: 'EX2' }))]
+  it('keeps a flight in one trip and drops empty trips', () => {
+    let lib = saveFlight(saveFlight(EMPTY_LIBRARY, 'Japan', a, 2), 'Japan', b, 1)
+    expect(lib.trips).toMatchObject([{ name: 'Japan', passengers: 2, flights: [{ key: a.key }, { key: b.key }] }])
+    lib = saveFlight(lib, 'Spring', a, 1)
+    expect(lib.trips.map((t) => [t.name, t.flights.length])).toEqual([['Japan', 1], ['Spring', 1]])
+    expect(removeFlight(lib, b.key).trips.map((t) => t.name)).toEqual(['Spring'])
+  })
+  it('gives saved offers unique IDs, even from different imports', () => {
+    const lib = saveFlight(saveFlight(EMPTY_LIBRARY, 'Japan', a, 1), 'Japan', b, 1)
+    expect(new Set(lib.trips[0]!.flights.flatMap((f) => f.offers.map((o) => o.id))).size).toBe(2)
+  })
+  it('updates a saved flight from a newer import and keeps its note and other programs', () => {
+    const delta = offer({ programName: 'Delta SkyMiles' })
+    const lib = saveFlight(EMPTY_LIBRARY, 'Japan', { ...a, offers: [offer(), delta], note: 'aisle' }, 1)
+    const [saved] = refreshTrips(lib, [offer({ milesPerPassenger: 55_000, observedAt: '2027-01-10T00:00:00Z' }), offer({ flightNumber: 'EX9' })]).trips[0]!.flights
+    expect(saved!.note).toBe('aisle')
+    expect(saved!.offers.map((o) => [o.programName, o.milesPerPassenger]).sort()).toEqual([['ANA Mileage Club', 55_000], ['Delta SkyMiles', 60_000]])
+  })
+  it('keeps everything else when one record is damaged', () => {
+    const lib = setFare(saveFlight(saveFlight(EMPTY_LIBRARY, 'Japan', a, 1), 'Spring', b, 1), a.key, 12_300)
+    const damaged = structuredClone(lib) as unknown as { fares: Record<string, unknown>; trips: { flights: { offers: object[] }[] }[] }
+    damaged.fares.bad = 'lots'
+    damaged.trips[0]!.flights[0]!.offers.push({ cabin: 'cargo' })
+    damaged.trips.push({ flights: [{ offers: [{}] }] }, null as never)
+    expect(loadLibrary({ getItem: () => JSON.stringify(damaged) })).toEqual(lib)
+  })
+  it('remembers checklist steps', () => {
+    const lib = setTick(setTick(EMPTY_LIBRARY, 'a', 'seats', true), 'a', 'transfer', true)
+    expect(lib.ticks).toEqual({ a: ['seats', 'transfer'] })
+    expect(setTick(setTick(lib, 'a', 'seats', false), 'a', 'transfer', false).ticks).toEqual({})
+  })
+  it('survives a round trip through storage and rejects unsafe links', () => {
+    const lib = setFare(saveFlight(EMPTY_LIBRARY, 'Japan', a, 1), a.key, 12_300)
+    expect(loadLibrary({ getItem: () => JSON.stringify(lib) })).toEqual(lib)
+    const unsafe = JSON.stringify(lib).replace('"bookingUrl":null', '"bookingUrl":"javascript:alert(1)"')
+    expect(unsafe).toContain('javascript')
+    expect(loadLibrary({ getItem: () => unsafe }).trips).toEqual([])
+    for (const bad of [null, 'null', '{}', '[]', '{"trips":5}']) expect(loadLibrary({ getItem: () => bad })).toEqual(EMPTY_LIBRARY)
+  })
+  it('identifies an incomplete flight the same way in every import', () =>
+    expect(saveKey(offer({ id: 'x', flightNumber: null, observedAt: '2027-01-01T00:00:00Z' }))).toBe(saveKey(offer({ id: 'y', flightNumber: null }))))
+})
+
+it('keeps preferences saved before the points value existed', () => {
+  const old = JSON.stringify({ ...DEFAULT_PREFS, amexBalance: 5, minCents: undefined })
+  expect(loadPrefs({ getItem: () => old })).toEqual({ ...DEFAULT_PREFS, amexBalance: 5 })
 })

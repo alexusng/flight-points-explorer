@@ -3,9 +3,10 @@ import { flushSync } from 'react-dom'
 import { validateSearch, type FieldErrors } from '../domain/search'
 import type { ImportResult, SearchQuery } from '../domain/types'
 import { loadDraft, newDraft, saveDraft, type Draft } from '../draft'
+import { EMPTY_LIBRARY, loadLibrary, refreshTrips, saveLibrary, type UpdateLibrary } from '../library'
 import { mergeImports, parseImport } from '../import/parse'
 import { buildPrompt, FOLLOW_UP_PROMPT } from '../import/prompt'
-import { clearStoredData, DEFAULT_PREFS, IMPORT_KEY, loadPrefs, savePrefs, type Preferences } from '../preferences'
+import { clearStoredData, DEFAULT_PREFS, IMPORT_KEY, LIBRARY_KEY, loadPrefs, savePrefs, type Preferences } from '../preferences'
 import { filtersFor, NO_FILTERS, type Filters } from '../results'
 import { AskButtons } from './AskButtons'
 import { ConnectorSetup } from './ConnectorSetup'
@@ -14,6 +15,8 @@ import { Results } from './Results'
 import { Check } from './Picker'
 import { SearchForm } from './SearchForm'
 import { Settings } from './Settings'
+import { StorageWarning } from './StorageWarning'
+import { Trips } from './Trips'
 
 type Session = { imports: { text: string; at: string }[]; passengers: number; filters: Filters }
 
@@ -76,19 +79,43 @@ function Step({ number, title, children }: { number: number; title: string; chil
 }
 
 export function App() {
-  const settingsOpen = useHash() === '#settings'
+  const hash = useHash()
   const [prefs, setPrefs] = useState(loadPrefs)
   const [saved, setSaved] = useState(restoreSession)
   const [draft, setDraft] = useState(loadDraft)
+  const [library, setLibrary] = useState(loadLibrary)
+  const [storageFull, setStorageFull] = useState(false)
   const [errors, setErrors] = useState<FieldErrors>({})
   const [asked, setAsked] = useState(false)
   useTheme(prefs.theme)
   const { query, adding } = draft
-  const searching = draft.searching || !saved
+  // A fresh start has no hash, so it returns to whichever of search and results was open last.
+  const view = hash === '#settings' || hash === '#trips' ? hash
+    : saved && (hash === '#results' || (hash !== '#search' && !draft.searching)) ? '#results' : '#search'
 
   const updatePrefs = (next: Preferences) => {
     setPrefs(next)
     savePrefs(next)
+  }
+
+  // Gives the first screen its own address, so Back returns to it.
+  useEffect(() => {
+    if (!location.hash) history.replaceState(null, '', view)
+  }, [view])
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === LIBRARY_KEY || e.key === null) setLibrary(loadLibrary())
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+
+  const updateLibrary: UpdateLibrary = (change) => {
+    // After a failed save, the only complete copy is the one on screen.
+    const next = change(storageFull ? library : loadLibrary())
+    setLibrary(next)
+    setStorageFull(!saveLibrary(next))
   }
 
   const updateDraft = (change: Partial<Draft>) => {
@@ -122,6 +149,7 @@ export function App() {
 
   const showImport = (result: ImportResult, text: string, add: boolean, filters: Filters) => {
     const entry = { text, at: result.importedAt }
+    location.hash = '#results'
     // Rendered synchronously so the results heading exists before it is focused.
     flushSync(() => {
       if (add && saved) {
@@ -129,6 +157,7 @@ export function App() {
       } else {
         store(mergeImports([result]), { imports: [entry], passengers: query.passengers, filters })
       }
+      if (library.trips.length) updateLibrary((current) => refreshTrips(current, result.offers))
       updateDraft({ searching: false, adding: false })
       setAsked(false)
     })
@@ -148,28 +177,40 @@ export function App() {
     setSaved(null)
     setAsked(false)
     setDraft(newDraft())
+    setLibrary(EMPTY_LIBRARY)
+    setStorageFull(false)
   }
+
+  const savedCount = library.trips.reduce((sum, trip) => sum + trip.flights.length, 0)
+  const tabs: { href: string; label: string; searching?: boolean }[] = [
+    { href: '#search', label: 'Search', searching: true },
+    ...(saved ? [{ href: '#results', label: 'Results', searching: false }] : []),
+    { href: '#trips', label: savedCount ? `Trips (${savedCount})` : 'Trips' },
+    { href: '#settings', label: 'Settings' },
+  ]
 
   return (
     <>
       <header className="bg-hero pt-[env(safe-area-inset-top)] text-white">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-4">
-          <a href="#" className="text-lg font-bold tracking-tight whitespace-nowrap text-white sm:text-xl no-underline outline-offset-4 focus-visible:outline-white">Points Explorer</a>
-          <div className="flex gap-2">
-            {!settingsOpen && !searching && (
-              <button type="button" className="btn-hero" onClick={() => updateDraft({ searching: true })}>New search</button>
-            )}
-            {!settingsOpen && searching && saved && (
-              <button type="button" className="btn-hero" onClick={() => updateDraft({ searching: false })}>Results</button>
-            )}
-            <a href={settingsOpen ? '#' : '#settings'} className="btn-hero">{settingsOpen ? 'Done' : 'Settings'}</a>
-          </div>
+        <div className="mx-auto max-w-3xl px-4 pt-4">
+          <p className="text-xl font-bold tracking-tight">Points Explorer</p>
+          <nav aria-label="Main" className="-mx-1 mt-2 flex">
+            {tabs.map(({ href, label, searching }) => (
+              <a key={href} href={href} aria-current={view === href ? 'page' : undefined}
+                onClick={() => searching !== undefined && updateDraft({ searching })}
+                className="flex min-h-11 flex-1 items-center justify-center border-b-4 border-transparent px-1 font-medium whitespace-nowrap text-white/80 no-underline outline-white aria-[current=page]:border-white aria-[current=page]:text-white sm:flex-none sm:px-5">
+                {label}
+              </a>
+            ))}
+          </nav>
         </div>
       </header>
 
       <main className="mx-auto max-w-3xl px-4 pt-5 pb-[max(2rem,env(safe-area-inset-bottom))]">
-        {settingsOpen ? <Settings prefs={prefs} onChange={updatePrefs} onClear={clearAll} />
-          : saved && !searching ? (
+        {storageFull && <div className="mb-4"><StorageWarning /></div>}
+        {view === '#settings' ? <Settings prefs={prefs} onChange={updatePrefs} onClear={clearAll} />
+          : view === '#trips' ? <Trips library={library} prefs={prefs} storageFull={storageFull} onLibrary={updateLibrary} />
+          : view === '#results' && saved ? (
             <>
               <h1 className="sr-only">Award flight results</h1>
               <Results
@@ -177,6 +218,9 @@ export function App() {
                 result={saved.result}
                 passengers={saved.session.passengers}
                 prefs={prefs}
+                library={library}
+                storageFull={storageFull}
+                onLibrary={updateLibrary}
                 filters={saved.session.filters}
                 onFilters={(filters) => store(saved.result, { ...saved.session, filters })}
                 onPassengers={(passengers) => {
