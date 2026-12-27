@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { AIRLINES } from '../domain/airlines'
 import { AIRPORTS, airportName } from '../domain/airports'
 import { addDays, todayLocal } from '../domain/dates'
-import { HORIZON_DAYS, MAX_PASSENGERS, type FieldErrors } from '../domain/search'
+import { HORIZON_DAYS, MAX_FLEX_DAYS, MAX_PASSENGERS, type FieldErrors } from '../domain/search'
 import { CABIN_LABELS, CABINS, type SearchQuery } from '../domain/types'
 import { PARTNERS } from '../points/partners'
 import { DateRange } from './DateRange'
@@ -21,7 +21,7 @@ export function SearchForm({ query, errors, onChange, onSubmit }: Props) {
   const today = todayLocal()
   const last = addDays(today, HORIZON_DAYS)
   const update = (change: Partial<SearchQuery>) => onChange({ ...query, ...change })
-  const active = Number(query.airlines.length > 0) + Number(query.programs.length > 0 || query.amexOnly) + Number(query.nonstop)
+  const active = Number(query.airlines.length > 0) + Number(query.programs.length > 0 || query.amexOnly) + Number(query.nonstop) + Number(query.flexDays > 0)
   const control = (name: keyof SearchQuery) => ({
     id: name,
     className: 'field',
@@ -75,7 +75,7 @@ export function SearchForm({ query, errors, onChange, onSubmit }: Props) {
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="col-span-2">
-          <DateRange id="startDate" min={today} max={last} start={query.startDate} end={query.endDate}
+          <DateRange id="startDate" min={today} max={last} start={query.startDate} end={query.endDate} flexDays={query.flexDays}
             error={errors.startDate ?? errors.endDate} onChange={({ start, end }) => update({ startDate: start, endDate: end })} />
         </div>
         {field('cabin', 'Cabin',
@@ -99,6 +99,13 @@ export function SearchForm({ query, errors, onChange, onSubmit }: Props) {
           <Picker label="Airlines" any="Any airline" options={AIRLINES} chosen={query.airlines} onChange={(airlines) => update({ airlines })} />
           <Picker label="Book with" any="Any program" options={PROGRAMS} chosen={query.programs} onChange={(programs) => update({ programs })} />
         </div>
+        <label className="mt-3 block sm:w-1/2 sm:pr-1.5">
+          <span className="label">Flexible dates</span>
+          <select className="field" value={query.flexDays} onChange={(e) => update({ flexDays: Number(e.target.value) })}>
+            <option value={0}>Only my dates</option>
+            {Array.from({ length: MAX_FLEX_DAYS }, (_, i) => <option key={i} value={i + 1}>Up to {i + 1} day{i > 0 && 's'} either way</option>)}
+          </select>
+        </label>
         <div className="flex flex-wrap gap-x-6 pt-1">
           <Check label="Nonstop only" checked={query.nonstop} onChange={(nonstop) => update({ nonstop })} />
           {!query.programs.length && (
@@ -106,7 +113,7 @@ export function SearchForm({ query, errors, onChange, onSubmit }: Props) {
           )}
         </div>
       </details>
-      <p className="mt-2 text-sm text-muted">One way, leaving within {HORIZON_DAYS} days of today.</p>
+      <p className="mt-2 text-sm text-muted">Both dates must be within {HORIZON_DAYS} days of today.</p>
       <button type="submit" hidden />
     </form>
   )

@@ -6,9 +6,10 @@ z.config({ jitless: true }) // zod's JIT needs eval, which the page's CSP forbid
 
 export const HORIZON_DAYS = 60
 export const MAX_PASSENGERS = 9
+export const MAX_FLEX_DAYS = 3
 
 const airport = z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'Enter a three-letter airport code')
-const date = z.string().refine(isIsoDate, 'Enter a valid date')
+const date = z.string().refine(isIsoDate, 'Enter dates like Jan 15 - Jan 20')
 
 export function searchSchema(today = todayLocal()) {
   const last = addDays(today, HORIZON_DAYS)
@@ -17,7 +18,8 @@ export function searchSchema(today = todayLocal()) {
       origin: airport,
       destination: airport,
       startDate: date,
-      endDate: date,
+      endDate: z.union([z.literal(''), date]),
+      flexDays: z.number().int().min(0).max(MAX_FLEX_DAYS),
       cabin: z.enum([...CABINS, 'any']),
       passengers: z
         .number({ error: 'Enter the number of travelers' })
@@ -32,10 +34,10 @@ export function searchSchema(today = todayLocal()) {
     .superRefine((query, ctx) => {
       const fail = (path: keyof SearchQuery, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })
       if (query.origin === query.destination) fail('destination', 'Destination must differ from origin')
-      if (query.startDate < today) fail('startDate', 'Date is in the past')
-      if (query.endDate < query.startDate) fail('endDate', 'End date is before the start date')
-      if (query.startDate > last) fail('startDate', `Must be within ${HORIZON_DAYS} days`)
-      else if (query.endDate > last) fail('endDate', `Must be within ${HORIZON_DAYS} days`)
+      if (query.startDate < today) fail('startDate', 'That date is in the past')
+      if (query.endDate && query.endDate < query.startDate) fail('endDate', 'The return is before you leave')
+      if (query.startDate > last) fail('startDate', `Dates must be within ${HORIZON_DAYS} days of today`)
+      else if (query.endDate > last) fail('endDate', `The return must be within ${HORIZON_DAYS} days of today`)
     })
 }
 

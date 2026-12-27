@@ -1,7 +1,14 @@
 import { useState } from 'react'
 
-// ChatGPT's iPhone app does not claim its plain home page, only addresses such as this one.
-const ASSISTANTS = [['Claude', 'https://claude.ai/new'], ['ChatGPT', 'https://chatgpt.com/#native']] as const
+// iPadOS reports itself as a Mac, but no Mac has a touch screen.
+const isIos = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes('Mac') && navigator.maxTouchPoints > 1)
+
+// On iOS this address belongs to the ChatGPT app, and falls back to its App Store page, which has an Open button.
+// The plain home page always stays in the browser. A new tab can also keep iOS from switching apps.
+const ASSISTANTS = [
+  { name: 'Claude', url: 'https://claude.ai/new', target: '_blank' },
+  { name: 'ChatGPT', url: isIos ? 'https://chatgpt.com/open-app' : 'https://chatgpt.com/', target: isIos ? undefined : '_blank' },
+]
 
 /** Copies before the click finishes: the async clipboard API can fail once the new tab takes focus. */
 function copyNow(text: string): boolean {
@@ -43,8 +50,8 @@ export function AskButtons({ getPrompt, openAssistant, onAsked }: {
   return (
     <>
       <div className="flex flex-wrap gap-3">
-        {openAssistant && ASSISTANTS.map(([name, url]) => (
-          <a key={name} href={url} target="_blank" rel="noreferrer" onClick={(e) => { if (!copy()) e.preventDefault() }}
+        {openAssistant && ASSISTANTS.map(({ name, url, target }) => (
+          <a key={name} href={url} target={target} rel="noreferrer" onClick={(e) => { if (!copy()) e.preventDefault() }}
             className="btn-main flex-1 whitespace-nowrap no-underline sm:flex-none">
             Copy and open {name}
           </a>

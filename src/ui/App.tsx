@@ -8,6 +8,7 @@ import { mergeImports, parseImport } from '../import/parse'
 import { buildPrompt, FOLLOW_UP_PROMPT } from '../import/prompt'
 import { clearStoredData, DEFAULT_PREFS, IMPORT_KEY, LIBRARY_KEY, loadPrefs, savePrefs, type Preferences } from '../preferences'
 import { filtersFor, NO_FILTERS, type Filters } from '../results'
+import { routeFor, type Route } from '../roundTrip'
 import { AskButtons } from './AskButtons'
 import { ConnectorSetup } from './ConnectorSetup'
 import { ImportPanel } from './ImportPanel'
@@ -18,12 +19,12 @@ import { Settings } from './Settings'
 import { StorageWarning } from './StorageWarning'
 import { Trips } from './Trips'
 
-type Session = { imports: { text: string; at: string }[]; passengers: number; filters: Filters }
+type Session = { imports: { text: string; at: string }[]; passengers: number; filters: Filters; route: Route | null }
 
 function restoreSession(): { result: ImportResult; session: Session } | null {
   try {
     const stored = JSON.parse(localStorage.getItem(IMPORT_KEY) ?? '') as Session
-    const session = { ...stored, filters: { ...NO_FILTERS, ...stored.filters } }
+    const session: Session = { ...stored, route: stored.route ?? null, filters: { ...NO_FILTERS, ...stored.filters } }
     const results = session.imports.flatMap(({ text, at }) => {
       // Read as of now, so flights that have left since the import are flagged.
       const outcome = parseImport(text)
@@ -147,15 +148,15 @@ export function App() {
     saveSession(session)
   }
 
-  const showImport = (result: ImportResult, text: string, add: boolean, filters: Filters) => {
+  const showImport = (result: ImportResult, text: string, add: boolean, filters: Filters, route: Route | null) => {
     const entry = { text, at: result.importedAt }
     location.hash = '#results'
     // Rendered synchronously so the results heading exists before it is focused.
     flushSync(() => {
       if (add && saved) {
-        store(mergeImports([saved.result, result]), { ...saved.session, imports: [...saved.session.imports, entry], filters })
+        store(mergeImports([saved.result, result]), { ...saved.session, imports: [...saved.session.imports, entry], filters, route })
       } else {
-        store(mergeImports([result]), { imports: [entry], passengers: query.passengers, filters })
+        store(mergeImports([result]), { imports: [entry], passengers: query.passengers, filters, route })
       }
       if (library.trips.length) updateLibrary((current) => refreshTrips(current, result.offers))
       updateDraft({ searching: false, adding: false })
@@ -169,6 +170,12 @@ export function App() {
     const wanted = filtersFor(query)
     // One set of filters cannot describe two different searches, so show both in full.
     return adding && saved && JSON.stringify(wanted) !== JSON.stringify(saved.session.filters) ? NO_FILTERS : wanted
+  }
+
+  const newRoute = (): Route | null => {
+    const route = routeFor(query)
+    // Results from two different trips cannot be split into one outbound and one return.
+    return adding && saved && JSON.stringify(route) !== JSON.stringify(saved.session.route) ? null : route
   }
 
   const clearAll = () => {
@@ -221,6 +228,7 @@ export function App() {
                 library={library}
                 storageFull={storageFull}
                 onLibrary={updateLibrary}
+                route={saved.session.route}
                 filters={saved.session.filters}
                 onFilters={(filters) => store(saved.result, { ...saved.session, filters })}
                 onPassengers={(passengers) => {
@@ -235,7 +243,7 @@ export function App() {
                     </p>
                     <AskButtons getPrompt={() => FOLLOW_UP_PROMPT} openAssistant={false} />
                     <div className="mt-4">
-                      <ImportPanel ready={false} followUp onImport={(result, text) => showImport(result, text, true, saved.session.filters)} />
+                      <ImportPanel ready={false} followUp onImport={(result, text) => showImport(result, text, true, saved.session.filters, saved.session.route)} />
                     </div>
                     <p className="mt-2 text-sm text-muted">
                       You can also start a new search for other dates, cabins or airlines, and add it to these.
@@ -270,7 +278,7 @@ export function App() {
                       <Check label={`Add to my current results (${saved.result.offers.length})`} checked={adding} onChange={(next) => updateDraft({ adding: next })} />
                     </div>
                   )}
-                  <ImportPanel ready={asked} onImport={(result, text) => showImport(result, text, adding, newFilters())} />
+                  <ImportPanel ready={asked} onImport={(result, text) => showImport(result, text, adding, newFilters(), newRoute())} />
                 </Step>
               </ol>
             </>

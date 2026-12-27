@@ -11,8 +11,12 @@ export const CABIN_LABELS: Record<Cabin, string> = {
 export type SearchQuery = {
   origin: string
   destination: string
+  /** The day to leave. */
   startDate: string
+  /** The day to return. Empty for a one-way trip. */
   endDate: string
+  /** Also search this many days before and after each date. */
+  flexDays: number
   cabin: Cabin | 'any'
   passengers: number
   /** Empty lists mean no restriction. */

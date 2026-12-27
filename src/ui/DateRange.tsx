@@ -1,17 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { addDays, formatDate, isIsoDate } from '../domain/dates'
+import { formatTripDates, nightsBetween, parseTripDates, type TripDates } from '../domain/tripDates'
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const MOVES: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }
 
 const utc = (date: string) => new Date(`${date}T00:00:00Z`)
-const rangeFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 const monthFormat = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-
-function describe(start: string, end: string): string {
-  if (!isIsoDate(start) || !isIsoDate(end) || end < start) return 'Choose dates'
-  return start === end ? rangeFormat.format(utc(start)) : rangeFormat.formatRange(utc(start), utc(end))
-}
 
 /** Every day of each month from the first date's month through the last's. */
 function monthsBetween(first: string, last: string): string[][] {
@@ -23,21 +18,21 @@ function monthsBetween(first: string, last: string): string[][] {
   return months
 }
 
-type Range = { start: string; end: string }
+const plural = (count: number, unit: string) => `${count} ${unit}${count === 1 ? '' : 's'}`
 
 function Calendar({ min, max, value, onDone, onClose }: {
   min: string
   max: string
-  value: Range
-  onDone: (range: Range) => void
+  value: TripDates
+  onDone: (dates: TripDates) => void
   onClose: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const inRange = (day: string) => day >= min && day <= max
-  const valid = inRange(value.start) && inRange(value.end) && value.start <= value.end
+  const valid = inRange(value.start) && (value.end === '' || (inRange(value.end) && value.start <= value.end))
   const [start, setStart] = useState(valid ? value.start : null)
   /** Null while waiting for the second tap. */
-  const [end, setEnd] = useState(valid ? value.end : null)
+  const [end, setEnd] = useState(valid && value.end ? value.end : null)
   const [focused, setFocused] = useState(start ?? min)
 
   const focusDay = (day: string) => dialog.current?.querySelector<HTMLElement>(`[data-day="${day}"]`)?.focus()
@@ -73,7 +68,7 @@ function Calendar({ min, max, value, onDone, onClose }: {
     >
       <div className="flex h-full flex-col sm:max-h-[90dvh]">
         <div className="flex items-center justify-between gap-3 bg-hero px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 text-white">
-          <h2 id="dates-title" className="text-lg font-bold">When can you leave?</h2>
+          <h2 id="dates-title" className="text-lg font-bold">When is your trip?</h2>
           <button type="button" className="btn-hero" onClick={() => dialog.current?.close()}>Cancel</button>
         </div>
         <div className="grid grid-cols-7 border-b border-line px-4 py-2 text-center text-xs text-muted" aria-hidden="true">
@@ -110,16 +105,16 @@ function Calendar({ min, max, value, onDone, onClose }: {
         </div>
         <div className="flex items-center justify-between gap-3 border-t border-line bg-card px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <p role="status" className="text-sm">
-            {start === null ? 'Tap the first day you could leave.'
-              : end === null ? <><strong>{describe(start, start)}</strong><br />Now tap the last day.</>
-                : <strong>{describe(start, end)}</strong>}
+            {start === null ? 'Tap the day you leave.'
+              : end === null ? <><strong>{formatTripDates({ start, end: '' })}</strong><br />Now tap the day you return.</>
+                : <strong>{formatTripDates({ start, end })}</strong>}
           </p>
           <button type="button" className="btn-main" disabled={start === null}
             onClick={() => {
-              if (start) onDone({ start, end: end ?? start })
+              if (start) onDone({ start, end: end ?? '' })
               dialog.current?.close()
             }}>
-            {start !== null && end === null ? 'Just this day' : 'Done'}
+            {start !== null && end === null ? 'One way' : 'Done'}
           </button>
         </div>
       </div>
@@ -127,27 +122,56 @@ function Calendar({ min, max, value, onDone, onClose }: {
   )
 }
 
-/** Both ends of the departure window, chosen in one popup. */
-export function DateRange({ id, min, max, start, end, error, onChange }: {
+/** The whole trip's dates in one box. They can be typed, or picked in one popup. */
+export function DateRange({ id, min, max, start, end, flexDays, error, onChange }: {
   id: string
   min: string
   max: string
   start: string
   end: string
+  flexDays: number
   error: string | undefined
-  onChange: (range: Range) => void
+  onChange: (dates: TripDates) => void
 }) {
   const [open, setOpen] = useState(false)
+  /** What is being typed, or null to show the saved dates. */
+  const [typed, setTyped] = useState<string | null>(null)
+  const unreadable = typed !== null && typed.trim() !== '' && !isIsoDate(start)
+  const summary = !isIsoDate(start) ? null
+    : `${end ? 'Leave' : 'One way, leave'} ${formatDate(start)}${end && end >= start ? `. Return ${formatDate(end)}, ${plural(nightsBetween({ start, end }), 'night')}` : ''}${flexDays ? `. Up to ${plural(flexDays, 'day')} either way` : ''}.`
+
   return (
     <div className="min-w-0">
-      <span className="label" id={`${id}-label`}>Departure dates</span>
-      <button type="button" id={id} className="field text-left" aria-haspopup="dialog"
-        aria-labelledby={`${id}-label ${id}`} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined}
-        onClick={() => setOpen(true)}>
-        {describe(start, end)}
-      </button>
+      <label className="label" htmlFor={id}>Trip dates</label>
+      <div className="relative">
+        <input id={id} type="text" className="field pr-12" placeholder="Jan 15 - Jan 20" autoComplete="off" autoCorrect="off" spellCheck={false}
+          value={typed ?? formatTripDates({ start, end })}
+          aria-invalid={error ? true : undefined} aria-describedby={`${id}-help${error ? ` ${id}-error` : ''}`}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => {
+            setTyped(e.target.value)
+            // Unreadable text clears the dates, so a search never uses ones that are no longer shown.
+            onChange(parseTripDates(e.target.value, min) ?? { start: '', end: '' })
+          }}
+          onBlur={() => isIsoDate(start) && setTyped(null)} />
+        <button type="button" aria-label="Pick dates on a calendar" aria-haspopup="dialog" className="absolute inset-y-0 right-0 grid w-12 place-items-center rounded-lg text-accent"
+          onClick={() => setOpen(true)}>
+          <svg viewBox="0 0 20 20" className="size-5" aria-hidden="true">
+            <path d="M3 5.5h14v11H3zM3 9h14M7 3v4M13 3v4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      </div>
       {error && <p id={`${id}-error`} className="mt-1 text-sm text-bad">{error}</p>}
-      {open && <Calendar min={min} max={max} value={{ start, end }} onDone={onChange} onClose={() => setOpen(false)} />}
+      <p id={`${id}-help`} className="mt-1 text-sm text-muted">
+        {summary ?? (unreadable ? 'Not a date yet. Try Jan 15 - Jan 20.' : 'Type both dates, such as Jan 15 - Jan 20. For one way, type one date.')}
+      </p>
+      {open && (
+        <Calendar min={min} max={max} value={{ start, end }} onClose={() => setOpen(false)}
+          onDone={(dates) => {
+            setTyped(null)
+            onChange(dates)
+          }} />
+      )}
     </div>
   )
 }

@@ -1,13 +1,15 @@
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { saveKey } from '../domain/flight'
 import { MAX_PASSENGERS } from '../domain/search'
 import { CABIN_LABELS, CABINS, type ImportResult } from '../domain/types'
 import type { Library, UpdateLibrary } from '../library'
 import type { Preferences } from '../preferences'
+import { bestPair, isReturn, type Route } from '../roundTrip'
 import { applyFilters, carriers, evaluate, groupByFlight, NO_FILTERS, sortResults, type Filters, type SortKey } from '../results'
 import { FlightCard } from './FlightCard'
 import { useFlightDialog } from './FlightDetails'
 import { Check, Picker } from './Picker'
+import { RoundTripPanel } from './RoundTripPanel'
 
 const PAGE_SIZE = 30
 const SOURCE_LINKS: Record<string, string> = { 'seats.aero': 'https://seats.aero', roame: 'https://roame.travel' }
@@ -18,15 +20,19 @@ function Source({ name }: { name: string }) {
   return href ? <a href={href} target="_blank" rel="noreferrer">{name}</a> : name
 }
 
+type Direction = 'out' | 'back'
+
 const unique = (values: (string | null)[]) => [...new Set(values.filter((v) => v !== null))].sort()
 
-export function Results({ result, passengers, prefs, library, storageFull, onLibrary, filters, onFilters, onPassengers, more }: {
+export function Results({ result, passengers, prefs, library, storageFull, onLibrary, route, filters, onFilters, onPassengers, more }: {
   result: ImportResult
   passengers: number
   prefs: Preferences
   library: Library
   storageFull: boolean
   onLibrary: UpdateLibrary
+  /** Set for a round trip, which is shown as an outbound list and a return list. */
+  route: Route | null
   filters: Filters
   onFilters: (filters: Filters) => void
   onPassengers: (passengers: number) => void
@@ -35,11 +41,27 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
 }) {
   const [sort, setSort] = useState<SortKey>('amex')
   const [limit, setLimit] = useState(PAGE_SIZE)
+  const [direction, setDirection] = useState<Direction>('out')
+  /** Flights the user chose for the round trip, by saveKey. */
+  const [picks, setPicks] = useState<Record<Direction, string | null>>({ out: null, back: null })
   const { offers, warnings } = result
 
-  const all = offers.map((offer) => evaluate(offer, passengers, prefs))
-  const shown = applyFilters(all, filters)
+  const shown = useMemo(
+    () => applyFilters(offers.map((offer) => evaluate(offer, passengers, prefs)), filters),
+    [offers, passengers, prefs, filters])
   const groups = groupByFlight(sortResults(shown, sort))
+  const pair = useMemo(() => {
+    if (!route) return null
+    const inDirection = (back: boolean, pick: string | null) =>
+      shown.filter(({ offer }) => isReturn(offer, route) === back && (!pick || saveKey(offer) === pick))
+    return bestPair(inDirection(false, picks.out), inDirection(true, picks.back), sort === 'overall' ? 'overall' : 'amex', passengers, prefs)
+  }, [shown, route, picks, sort, passengers, prefs])
+  const byDirection = {
+    out: groups.filter((g) => !route || !isReturn(g[0]!.offer, route)),
+    back: groups.filter((g) => route && isReturn(g[0]!.offer, route)),
+  }
+  const listed = route ? byDirection[direction] : groups
+  const missing = route && (['out', 'back'] as const).filter((d) => !offers.some((offer) => isReturn(offer, route) === (d === 'back')))
   const { open, dialog } = useFlightDialog({ groups, offers, passengers, prefs, library, storageFull, onLibrary })
   const currencies = new Set(offers.flatMap((o) => o.taxes?.currency ?? []))
   const cabins = new Set(offers.map((o) => o.cabin))
@@ -75,6 +97,30 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
         <p className="note mt-3">
           Only {CABIN_LABELS[onlyCabin].toLowerCase()} came back. Other cabins may be missing. Use Get more results below, or start a new search for one cabin and add it to these.
         </p>
+      )}
+
+      {missing?.map((d) => (
+        <p key={d} className="note mt-3">
+          No {d === 'out' ? 'outbound' : 'return'} flights came back. Use Get more results below to ask for them.
+        </p>
+      ))}
+      {route && !missing?.length && (
+        <RoundTripPanel pair={pair} byOverall={sort === 'overall'} passengers={passengers} onOpen={open}
+          picked={{ out: picks.out !== null, back: picks.back !== null }} onReset={(d) => setPicks({ ...picks, [d]: null })} />
+      )}
+      {route && (
+        <div role="group" aria-label="Direction" className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-line bg-card p-1 sm:max-w-md">
+          {(['out', 'back'] as const).map((d) => (
+            <button key={d} type="button" aria-pressed={direction === d}
+              onClick={() => {
+                setDirection(d)
+                setLimit(PAGE_SIZE)
+              }}
+              className="min-h-11 rounded-lg text-sm font-medium aria-pressed:bg-accent aria-pressed:text-on-accent">
+              {d === 'out' ? `Out to ${route.destination}` : `Back to ${route.origin}`} ({byDirection[d].length})
+            </button>
+          ))}
+        </div>
       )}
 
       <p className="mt-4 mb-1 text-sm font-medium" id="sort-label">Sort by</p>
@@ -118,22 +164,29 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
         <p className="text-sm text-muted">Fees are in different currencies, so each currency is sorted on its own.</p>
       )}
 
-      {groups.length === 0 && (
+      {listed.length === 0 && shown.length < offers.length && (
         <div className="panel mt-3">
           <p>No results match these filters.</p>
           <button type="button" className="btn mt-3" onClick={() => update(NO_FILTERS)}>Clear filters</button>
         </div>
       )}
       <ol className="mt-2 space-y-4">
-        {groups.slice(0, limit).map((group, i) => (
+        {listed.slice(0, limit).map((group, i) => (
           <FlightCard key={group[0]!.offer.id} group={group} passengers={passengers} onOpen={open}
             fare={library.fares[saveKey(group[0]!.offer)]} minCents={prefs.minCents}
-            best={i === 0 && groups.length > 1 && sort === 'amex' && group[0]!.cost !== null && group[0]!.bookable} />
+            best={i === 0 && listed.length > 1 && sort === 'amex' && group[0]!.cost !== null && group[0]!.bookable}>
+            {route && !missing?.length && (
+              <div className="border-t border-line px-4 py-2">
+                <Check label={direction === 'out' ? 'Use for my outbound' : 'Use for my return'} checked={picks[direction] === saveKey(group[0]!.offer)}
+                  onChange={(on) => setPicks({ ...picks, [direction]: on ? saveKey(group[0]!.offer) : null })} />
+              </div>
+            )}
+          </FlightCard>
         ))}
       </ol>
-      {groups.length > limit && (
+      {listed.length > limit && (
         <button type="button" className="btn mt-4 w-full" onClick={() => setLimit(limit + PAGE_SIZE)}>
-          Show more ({groups.length - limit} left)
+          Show more ({listed.length - limit} left)
         </button>
       )}
       {more}

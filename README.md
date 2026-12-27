@@ -6,7 +6,7 @@ A personal, installable web app that shows what an award flight costs in US Amex
 
 The app does not search airlines itself. You bring the results:
 
-1. Enter a trip. **More options** narrows it to certain airlines, programs or nonstop flights.
+1. Enter a trip. Type both dates in one box, such as `Jan 15 - Jan 20`, or one date for one way. **More options** narrows it to certain airlines, programs or nonstop flights, or widens the dates by up to 3 days.
 2. Press **Copy and open Claude** or **Copy and open ChatGPT**, and paste the prompt. The assistant needs the [Seats.aero connector](https://seats.aero/mcp), switched on in that chat; without it the reply has no flights. **First time? Connect Seats.aero** has the setup links. No Seats.aero account is needed for departures in the next 60 days.
 3. Copy the whole reply and press **Paste reply** in the app.
 
@@ -72,6 +72,8 @@ To roll back, run `git revert HEAD` and push.
 
 ## Points math
 
+A round trip is priced as two one-way awards. If both use the same program, they count as one transfer, so rounding and miles you already have are only applied once.
+
 Rates live in `src/points/amex-us-partners.json`, checked 2026-12-26 against [Amex's article](https://www.americanexpress.com/en-us/credit-cards/credit-intel/transfer-amex-points-to-airline-partners/), [Frequent Miler](https://frequentmiler.com/amex-transfer-partners/) and other guides. Amex's own transfer screen needs a login, so confirm there before you transfer. Update `verifiedDate` when you recheck.
 
 - Iberia is set to 1:1. Amex's article says 1:0.8, but every other source checked says 1:1.
@@ -83,4 +85,4 @@ Rates live in `src/points/amex-us-partners.json`, checked 2026-12-26 against [Am
 
 ## Not included
 
-Live search, round trips, several airports at once, alerts, other banks' points, and automatic bonus updates.
+Live search, several airports at once, alerts, other banks' points, and automatic bonus updates.

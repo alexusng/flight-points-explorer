@@ -1,0 +1,75 @@
+import { formatDate } from '../domain/dates'
+import { formatMoney } from '../domain/money'
+import type { TripPair } from '../roundTrip'
+import type { Evaluated } from '../results'
+
+function Leg({ label, item, picked, onOpen, onReset }: {
+  label: string
+  item: Evaluated
+  picked: boolean
+  onOpen: (offerId: string) => void
+  onReset: () => void
+}) {
+  const { offer, cost } = item
+  return (
+    <li className="border-t border-line py-2">
+      <button type="button" className="grid min-h-11 w-full grid-cols-[1fr_auto] items-center gap-x-4 rounded-lg text-left hover:bg-tint" onClick={() => onOpen(offer.id)}>
+        <span className="font-medium">{label}: {formatDate(offer.departureDate)}</span>
+        <span className="font-semibold tabular-nums">{cost!.gross.amexPoints.toLocaleString('en-US')}</span>
+        <span className="col-span-2 text-sm text-muted">
+          {offer.origin} → {offer.destination} · {[offer.flightNumber ?? offer.operatingCarrier, `book with ${offer.programName}`].filter(Boolean).join(' · ')}
+        </span>
+      </button>
+      {picked && <button type="button" className="min-h-11 text-sm font-medium text-accent" onClick={onReset}>Your pick. Use the cheapest instead</button>}
+    </li>
+  )
+}
+
+export function RoundTripPanel({ pair, byOverall, passengers, picked, onOpen, onReset }: {
+  pair: TripPair | null
+  byOverall: boolean
+  passengers: number
+  picked: { out: boolean; back: boolean }
+  onOpen: (offerId: string) => void
+  onReset: (direction: 'out' | 'back') => void
+}) {
+  const anyPicked = picked.out || picked.back
+  if (!pair) {
+    return (
+      <div className="panel mt-4">
+        <h3 className="font-semibold">Round trip</h3>
+        <p className="mt-1 text-sm">No outbound and return here can be booked together with Amex points. Try fewer filters, or get more results below.</p>
+        {picked.out && <button type="button" className="btn mt-3 mr-3" onClick={() => onReset('out')}>Clear outbound pick</button>}
+        {picked.back && <button type="button" className="btn mt-3" onClick={() => onReset('back')}>Clear return pick</button>}
+      </div>
+    )
+  }
+  const { out, back, total } = pair
+  return (
+    <section className="panel mt-4" aria-labelledby="round-trip-title">
+      <div className="mb-3 flex items-start justify-between gap-4">
+        <div>
+          <h3 id="round-trip-title" className="font-semibold">{anyPicked ? 'Your round trip' : byOverall ? 'Lowest overall round trip' : 'Cheapest round trip'}</h3>
+          <p className="text-sm text-muted">
+            Total for {passengers} {passengers === 1 ? 'traveler' : 'travelers'}, as two one-way awards
+          </p>
+        </div>
+        <p className="shrink-0 text-right">
+          <span className="block text-2xl font-bold tracking-tight text-accent tabular-nums">{total.amexPoints.toLocaleString('en-US')}</span>
+          <span className="block text-sm text-muted">Amex points</span>
+          <span className="block text-sm text-muted">
+            {total.fees ? `+ ${total.fees.map((fee) => formatMoney(fee.amountMinor, fee.currency)).join(' + ') || 'no fees'}` : '+ fees unknown'}
+          </span>
+        </p>
+      </div>
+      {total.shortfall !== null && total.shortfall > 0 && <p className="mb-2 text-sm text-warn">{total.shortfall.toLocaleString('en-US')} more than your balance</p>}
+      <ul>
+        <Leg label="Out" item={out} picked={picked.out} onOpen={onOpen} onReset={() => onReset('out')} />
+        <Leg label="Back" item={back} picked={picked.back} onOpen={onOpen} onReset={() => onReset('back')} />
+      </ul>
+      {out.partner && out.partner.id === back.partner?.id && out.existingMiles > 0 && (
+        <p className="text-sm text-muted">The total counts the {out.partner.name} miles you already have once.</p>
+      )}
+    </section>
+  )
+}

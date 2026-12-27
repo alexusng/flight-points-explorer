@@ -8,7 +8,7 @@ import { buildPrompt, COLUMNS, EXAMPLE_IMPORT, FOLLOW_UP_PROMPT } from '../src/i
 const TODAY = '2027-01-10'
 const NOW = new Date(2027, 0, 10, 12)
 const query: SearchQuery = {
-  origin: 'ORD', destination: 'HND', startDate: '2027-01-12', endDate: '2027-02-10', cabin: 'any', passengers: 1,
+  origin: 'ORD', destination: 'HND', startDate: '2027-01-12', endDate: '2027-02-10', flexDays: 0, cabin: 'any', passengers: 1,
   airlines: [], programs: [], amexOnly: false, nonstop: false,
 }
 
@@ -67,7 +67,7 @@ describe('parseImport', () => {
   })
   it('gives the assistant a prompt whose own example can be imported', () => {
     const prompt = buildPrompt(query)
-    expect(prompt).toContain('from ORD to HND, departing 2027-01-12 through 2027-02-10')
+    expect(prompt).toContain('from ORD to HND, departing 2027-01-12, and back from HND to ORD, departing 2027-02-10, any cabin')
     expect(ok(prompt.slice(prompt.indexOf('{'), prompt.indexOf('\n\nRules'))).offers).toHaveLength(1)
   })
 })
@@ -172,6 +172,17 @@ describe('mergeImports', () => {
 })
 
 describe('prompt limits', () => {
+  it('asks for one direction on a one-way trip', () => {
+    const p = buildPrompt({ ...query, endDate: '' }, TODAY)
+    expect(p).toContain('departing 2027-01-12, any cabin')
+    expect(p).not.toContain('direction')
+    expect(buildPrompt(query, TODAY)).toContain('Search each direction separately')
+  })
+  it('widens flexible dates, but not outside what can be searched', () => {
+    const p = buildPrompt({ ...query, startDate: '2027-01-12', endDate: '2027-03-10', flexDays: 3 }, TODAY)
+    expect(p).toContain('departing 2027-01-10 through 2027-01-15, and back')
+    expect(p).toContain('departing 2027-03-07 through 2027-03-11, any cabin')
+  })
   it('searches each cabin separately only when any cabin will do', () => {
     expect(buildPrompt(query)).toContain('in this order: first, business, premium economy, economy.')
     expect(buildPrompt({ ...query, cabin: 'business' })).not.toContain('separate search for each cabin')

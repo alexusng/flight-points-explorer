@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { addDays, isIsoDate, todayLocal } from './domain/dates'
-import { MAX_PASSENGERS } from './domain/search'
+import { MAX_FLEX_DAYS, MAX_PASSENGERS } from './domain/search'
 import { CABINS, type SearchQuery } from './domain/types'
 import { DRAFT_KEY } from './preferences'
 
@@ -14,6 +14,7 @@ const draftSchema = z.object({
     destination: z.string().max(3),
     startDate: z.string().refine((v) => v === '' || isIsoDate(v)),
     endDate: z.string().refine((v) => v === '' || isIsoDate(v)),
+    flexDays: z.number().int().min(0).max(MAX_FLEX_DAYS).default(0),
     cabin: z.enum([...CABINS, 'any']),
     passengers: z.number().int().min(1).max(MAX_PASSENGERS),
     airlines: z.array(z.string()),
@@ -28,7 +29,7 @@ const draftSchema = z.object({
 export function newDraft(today = todayLocal()): Draft {
   return {
     query: {
-      origin: 'ORD', destination: '', startDate: addDays(today, 14), endDate: addDays(today, 28), cabin: 'any', passengers: 1,
+      origin: 'ORD', destination: '', startDate: addDays(today, 14), endDate: addDays(today, 21), flexDays: 0, cabin: 'any', passengers: 1,
       airlines: [], programs: [], amexOnly: false, nonstop: false,
     },
     searching: true,

@@ -70,42 +70,108 @@ test('imports results, groups one flight and ranks unknown prices last', async (
   await expect(page.locator('ol ul button')).toHaveCount(3)
 })
 
+const savedDates = (page: Page) => page.evaluate(() => {
+  const { query } = JSON.parse(localStorage.getItem('points-explorer:draft') ?? '{}') as { query: { startDate: string; endDate: string } }
+  return [query.startDate, query.endDate]
+})
+const inWords = (days: number) => new Date(`${inDays(days)}T00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+
+test('takes the whole trip in one text box', async ({ page }) => {
+  const box = page.getByLabel('Trip dates')
+  await box.fill(`${inWords(20)} - ${inWords(25)}`)
+  await expect(page.getByText(/Leave .* Return .*, 5 nights/)).toBeVisible()
+  await page.getByLabel('To', { exact: true }).fill('HND')
+  expect(await savedDates(page)).toEqual([inDays(20), inDays(25)])
+  await page.reload()
+  await expect(box).toHaveValue(new RegExp(`^${inWords(20)}.* - ${inWords(25)}, \\d{4}$`))
+  await box.fill(inWords(30))
+  await expect(page.getByText(/One way, leave/)).toBeVisible()
+  expect(await savedDates(page)).toEqual([inDays(30), ''])
+  await box.fill('next week')
+  await expect(page.getByText('Not a date yet.')).toBeVisible()
+  await page.getByRole('button', { name: 'Just copy' }).click()
+  await expect(page.getByText('Enter dates like Jan 15 - Jan 20')).toBeVisible()
+  await expect(box).toBeFocused()
+  await expect(page.getByText(/Prompt copied/)).toHaveCount(0)
+  await noSidewaysScroll(page)
+})
+
 test('picks both dates in one popup', async ({ page }, info) => {
   const label = (days: number) => new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
     .format(new Date(`${inDays(days)}T00:00`))
   const day = (days: number) => page.getByRole('button', { name: label(days), exact: true })
-  const saved = () => page.evaluate(() => {
-    const { query } = JSON.parse(localStorage.getItem('points-explorer:draft') ?? '{}') as { query: { startDate: string; endDate: string } }
-    return [query.startDate, query.endDate]
-  })
-  const field = page.getByRole('button', { name: /Departure dates/ })
-  await field.click()
+  const calendar = page.getByRole('button', { name: 'Pick dates on a calendar' })
+  await calendar.click()
   await expect(day(14)).toBeFocused()
   await day(20).click()
-  await expect(page.getByText('Now tap the last day.')).toBeVisible()
+  await expect(page.getByText('Now tap the day you return.')).toBeVisible()
   await day(25).click()
   await expect(day(22)).toHaveAttribute('aria-pressed', 'true')
   expect(await page.getByRole('dialog').evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0)
   await page.screenshot({ path: `test-results/dates-${info.project.name}.png` })
   await page.getByRole('button', { name: 'Done' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  expect(await saved()).toEqual([inDays(20), inDays(25)])
-  await noSidewaysScroll(page)
+  expect(await savedDates(page)).toEqual([inDays(20), inDays(25)])
 
-  await field.click()
+  await calendar.click()
   await day(30).click()
   await day(28).click() // Earlier than the first tap, so it starts over.
   await page.keyboard.press('ArrowRight')
   await expect(day(29)).toBeFocused()
-  await page.getByRole('button', { name: 'Just this day' }).click()
-  expect(await saved()).toEqual([inDays(28), inDays(28)])
+  await page.getByRole('button', { name: 'One way' }).click()
+  expect(await savedDates(page)).toEqual([inDays(28), ''])
 
-  await field.click()
+  await calendar.click()
   await day(40).click()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  expect(await saved()).toEqual([inDays(28), inDays(28)])
+  expect(await savedDates(page)).toEqual([inDays(28), ''])
   await page.screenshot({ path: `test-results/dates-field-${info.project.name}.png` })
+})
+
+test('adds up a round trip and lets each flight be changed', async ({ page }, info) => {
+  const back = (change: object) => offer({ origin: 'HND', destination: 'ORD', departureDate: inDays(25), departureAt: `${inDays(25)}T17:00`, ...change })
+  await page.getByLabel('To', { exact: true }).fill('HND')
+  await page.getByLabel('Trip dates').fill(`${inWords(20)} - ${inWords(25)}`)
+  await importText(page, file(
+    offer(), offer({ flightNumber: 'EX2', milesPerPassenger: 70000 }),
+    back({ flightNumber: 'EX3', milesPerPassenger: 55000 }), back({ flightNumber: 'EX4', milesPerPassenger: 90000 })))
+  const panel = page.getByRole('region', { name: /round trip/i })
+  await expect(panel).toContainText('Cheapest round trip')
+  await expect(panel).toContainText('115,000')
+  await expect(panel).toContainText('$200.00')
+  await noSidewaysScroll(page)
+  await page.screenshot({ path: `test-results/round-trip-${info.project.name}.png`, fullPage: true })
+  await expect(page.locator('main section > ol > li')).toHaveCount(2)
+  await page.locator('main section > ol > li').filter({ hasText: 'EX2' }).getByLabel('Use for my outbound').check()
+  await expect(panel).toContainText('Your round trip')
+  await expect(panel).toContainText('125,000')
+  await page.getByRole('button', { name: 'Back to ORD (2)' }).click()
+  await page.locator('main section > ol > li').filter({ hasText: 'EX4' }).getByLabel('Use for my return').check()
+  await expect(panel).toContainText('160,000')
+  await panel.getByRole('button', { name: /Use the cheapest instead/ }).first().click()
+  await expect(panel).toContainText('150,000')
+  await panel.getByRole('button', { name: /^Back/ }).click()
+  await expect(page.getByRole('dialog')).toContainText('EX4')
+  await page.getByRole('button', { name: 'Close' }).click()
+  await page.reload()
+  await expect(panel).toContainText('115,000')
+})
+
+test('says when only one direction came back', async ({ page }) => {
+  await page.getByLabel('To', { exact: true }).fill('HND')
+  await importText(page, file(offer()))
+  await expect(page.getByText('No return flights came back.')).toBeVisible()
+  await expect(page.getByRole('region', { name: /round trip/i })).toHaveCount(0)
+})
+
+test.describe('on an iPhone', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' })
+  test('uses the address that opens the ChatGPT app', async ({ page }) => {
+    const link = page.getByRole('link', { name: 'Copy and open ChatGPT' })
+    await expect(link).toHaveAttribute('href', 'https://chatgpt.com/open-app')
+    await expect(link).not.toHaveAttribute('target')
+  })
 })
 
 test('keeps the search and the results after the app is closed', async ({ page, context }) => {
@@ -283,7 +349,7 @@ test('sorts and filters several flights', async ({ page }, info) => {
   await noSidewaysScroll(page)
 })
 
-for (const [name, url] of [['Claude', 'https://claude.ai/new'], ['ChatGPT', 'https://chatgpt.com/#native']] as const) {
+for (const [name, url] of [['Claude', 'https://claude.ai/new'], ['ChatGPT', 'https://chatgpt.com/']] as const) {
   test(`copies the prompt and opens ${name}`, async ({ page, context }, info) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await context.route((to) => to.origin === new URL(url).origin, (route) => route.fulfill({ body: 'stub', contentType: 'text/html' }))
