@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import { formatDate } from '../domain/dates'
-import { formatMoney } from '../domain/money'
 import { MAX_PASSENGERS } from '../domain/search'
 import { CABIN_LABELS } from '../domain/types'
 import { removeFlight, updateTrip, type Library, type Trip, type UpdateLibrary } from '../library'
@@ -8,6 +7,7 @@ import { judge, VERDICT_LABELS } from '../points/verdict'
 import type { Preferences } from '../preferences'
 import { evaluate, sortResults, type Evaluated } from '../results'
 import { FlightCard, formatDuration, formatStops } from './FlightCard'
+import { overallLabel } from './OptionRow'
 import { confirmRemoval, useFlightDialog } from './FlightDetails'
 
 type Column = { key: string; group: Evaluated[]; note: string }
@@ -21,7 +21,7 @@ function Compare({ columns, trip, library, prefs }: { columns: Column[]; trip: T
   const rows: [string, (item: Evaluated, column: Column) => ReactNode][] = [
     ['Book with', (i) => i.offer.programName],
     ['Amex points', (i) => i.cost ? cell(i.cost.incremental.amexPoints.toLocaleString('en-US'), i.bookable && i.cost.incremental.amexPoints === lowPoints) : 'None'],
-    ['Overall cost', (i) => i.overallMinor === null ? 'Unknown' : cell(formatMoney(i.overallMinor, 'USD'), i.bookable && i.overallMinor === lowOverall)],
+    ['Overall cost', (i) => i.overallMinor === null ? 'Unknown' : cell(overallLabel(i)!, i.bookable && i.overallMinor === lowOverall)],
     ['Verdict', (i, c) => {
       const fare = library.fares[c.key]
       const verdict = fare ? judge(i, trip.passengers, fare, prefs.minCents) : null

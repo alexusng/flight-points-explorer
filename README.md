@@ -12,7 +12,7 @@ The app does not search airlines itself. You bring the results:
 
 If the list looks short, use **Get more results** at the bottom, or start a new search and tick **Add to my current results**.
 
-If only one airline covers your route, use **Try nearby hubs**. It asks for two separate tickets that meet at a hub, such as Chicago to Hong Kong and Hong Kong to Saigon, and shows trips with 3 to 24 hours between flights and their total price.
+If only one airline covers your route, use **Try nearby hubs**. It asks for two separate tickets that meet at a hub, such as Chicago to Hong Kong and Hong Kong to Saigon, and shows trips with 3 to 24 hours between flights, how long they take and their total price. The round trip total can mix hub trips with regular flights.
 
 Open a flight to add its cash price and save it to a trip. The app then says whether points are worth using, and compares saved flights side by side.
 
@@ -77,6 +77,8 @@ To roll back, run `git revert HEAD` and push.
 A round trip is priced as two one-way awards. If both use the same program, they count as one transfer, so rounding and miles you already have are only applied once.
 
 A trip through a hub is added up the same way, as separate awards. Suggested hubs are in `src/domain/hubs.ts`.
+
+Fees in other currencies are turned into approximate US dollars for totals and for the Overall sort, with rates in `src/points/usd-rates.json`. They are the [European Central Bank's](https://frankfurter.dev) for the date in that file, except the fixed AED, QAR and SAR rates, and TWD and VND from [Exchange Rate API](https://www.exchangerate-api.com). Update them now and then.
 
 Rates live in `src/points/amex-us-partners.json`, checked 2026-12-26 against [Amex's article](https://www.americanexpress.com/en-us/credit-cards/credit-intel/transfer-amex-points-to-airline-partners/), [Frequent Miler](https://frequentmiler.com/amex-transfer-partners/) and other guides. Amex's own transfer screen needs a login, so confirm there before you transfer. Update `verifiedDate` when you recheck.
 

@@ -12,13 +12,17 @@ import { Chevron } from './icons'
 const n = (value: number) => value.toLocaleString('en-US')
 const points = (t: Transfer) => `${t.estimated ? 'at least ' : ''}${n(t.amexPoints)}`
 
-function feesLabel({ offer }: Evaluated, passengers: number): string {
+export function feesLabel({ offer }: Evaluated, passengers: number): string {
   if (!offer.taxes) return 'fees unknown'
   const { amountMinor, currency, scope } = offer.taxes
   const suffix = { per_person: ' per person', total: ' total', unknown: ' (per person or total not stated)' }[scope]
   // For one traveler, per person and total are the same amount.
   return `${formatMoney(amountMinor, currency)}${passengers > 1 ? suffix : ''}`
 }
+
+/** Fees in other currencies are converted, so the result is only close. */
+export const overallLabel = ({ overallMinor, offer }: Evaluated) =>
+  overallMinor === null ? null : `${offer.taxes?.currency === 'USD' ? '' : 'about '}${formatMoney(overallMinor, 'USD')}`
 
 type OptionProps = {
   item: Evaluated
@@ -105,7 +109,7 @@ export function OptionDetails({ item, passengers, fare, minCents, open, ticks, o
   ticks: string[]
   onTick: (step: string, done: boolean) => void
 }) {
-  const { offer, partner, cost, totalMiles, existingMiles, bonusBps, overallMinor } = item
+  const { offer, partner, cost, totalMiles, existingMiles, bonusBps } = item
   const verdict = fare ? judge(item, passengers, fare, minCents) : null
   const steps = transferChecklist(item, passengers)
   const taxTotal = totalTaxesMinor(offer.taxes, passengers)
@@ -148,7 +152,7 @@ export function OptionDetails({ item, passengers, fare, minCents, open, ticks, o
             <Line label={`Taxes and fees for ${passengers}`}>
               {offer.taxes && taxTotal !== null ? formatMoney(taxTotal, offer.taxes.currency) : 'Unknown'}
             </Line>
-            {overallMinor !== null && <Line label={`Overall, with points and miles held at ${minCents}¢`}>{formatMoney(overallMinor, 'USD')}</Line>}
+            {overallLabel(item) && <Line label={`Overall, with points and miles held at ${minCents}¢`}>{overallLabel(item)}</Line>}
             <Line label="Seats last seen">{offer.observedAt ? formatTimestamp(offer.observedAt) : 'Unknown'}</Line>
             <Line label="Imported">{formatTimestamp(offer.importedAt)}</Line>
           </dl>

@@ -37,8 +37,8 @@ describe('round trips', () => {
   const prefs = (change: Partial<Preferences> = {}): Preferences => ({ ...DEFAULT_PREFS, minCents: 1.5, ...change })
   const total = (a: AwardOffer, b: AwardOffer, p = prefs(), pax = 1) => tripTotal([evaluate(a, pax, p, TODAY), evaluate(b, pax, p, TODAY)], pax, p)
   const best = (outs: AwardOffer[], backs: AwardOffer[], by: 'amex' | 'overall' = 'amex', p = prefs(), pax = 1) => {
-    const pair = bestPair(outs.map((o) => evaluate(o, pax, p, TODAY)), backs.map((o) => evaluate(o, pax, p, TODAY)), by, pax, p)
-    return pair && [pair.out.offer.id, pair.back.offer.id]
+    const pair = bestPair(outs.map((o) => [evaluate(o, pax, p, TODAY)]), backs.map((o) => [evaluate(o, pax, p, TODAY)]), by, pax, p)
+    return pair && [...pair.out, ...pair.back].map((i) => i.offer.id)
   }
 
   it('tells the directions apart, including at another airport in the same city', () => {
@@ -48,7 +48,7 @@ describe('round trips', () => {
   })
   it('adds both flights for the whole party', () =>
     expect(total(offer(), back({ programName: 'Air Canada Aeroplan', milesPerPassenger: 50_000 }), prefs({ amexBalance: 200_000 }), 2)).toEqual({
-      amexPoints: 220_000, shortfall: 20_000, fees: [{ currency: 'USD', amountMinor: 40_000 }], overallMinor: 370_000 }))
+      amexPoints: 220_000, shortfall: 20_000, fees: [{ currency: 'USD', amountMinor: 40_000 }], feesUsdMinor: 40_000, overallMinor: 370_000 }))
   it('rounds once and uses miles already held once when one program books both', () => {
     expect(total(offer({ milesPerPassenger: 10_500 }), back({ milesPerPassenger: 10_500 }))?.amexPoints).toBe(21_000)
     expect(total(offer(), back(), prefs({ programMiles: { ana: 50_000 } }))?.amexPoints).toBe(70_000)
@@ -58,7 +58,9 @@ describe('round trips', () => {
     expect(total(offer(delta), back(delta))?.fees).toEqual([{ currency: 'USD', amountMinor: 20_000 + 9_900 }])
   })
   it('keeps currencies apart and unknown fees unknown', () => {
-    expect(total(offer(), back({ taxes: { amountMinor: 5000, currency: 'JPY', scope: 'total' } }))).toMatchObject({ overallMinor: null, fees: [{ currency: 'USD' }, { currency: 'JPY' }] })
+    expect(total(offer(), back({ taxes: { amountMinor: 5000, currency: 'JPY', scope: 'total' } }))).toMatchObject({
+      fees: [{ currency: 'USD', amountMinor: 10_000 }, { currency: 'JPY', amountMinor: 5000 }], feesUsdMinor: 13_087, overallMinor: 193_087 })
+    expect(total(offer(), back({ taxes: { amountMinor: 5000, currency: 'XTS', scope: 'total' } }))).toMatchObject({ feesUsdMinor: null, overallMinor: null })
     expect(total(offer(), back({ taxes: null }))).toMatchObject({ fees: null, overallMinor: null })
     expect(total(offer(), back({ programName: 'Korean Air SKYPASS' }))).toBeNull()
   })

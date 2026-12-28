@@ -37,12 +37,12 @@ export const EXAMPLE_IMPORT: ImportFile = {
 export const COLUMNS = [
   'programName', 'origin', 'destination', 'departureDate', 'cabin', 'milesPerPassenger', 'seats', 'operatingCarrier',
   'flightNumber', 'departureAt', 'arrivalAt', 'durationMinutes', 'stops', 'connections', 'aircraft', 'taxAmount', 'taxCurrency', 'taxScope',
-  'observedAt', 'bookingUrl',
+  'minutesOld', 'bookingUrl',
 ] as const
 
 const EXAMPLE_ROW = [
   'Air Canada Aeroplan', 'ORD', 'HND', '2027-02-10', 'business', 75000, 2, 'Example Air', 'EX11', '2027-02-10T12:35',
-  '2027-02-11T16:20', 825, 0, null, 'Boeing 787-9', 58.3, 'USD', 'per_person', '2027-01-15T14:30:00Z', null,
+  '2027-02-11T16:20', 825, 0, null, 'Boeing 787-9', 58.3, 'USD', 'per_person', 95, null,
 ]
 
 const EXAMPLE = `{"version":2,"status":"ok","source":"Seats.aero","columns":${JSON.stringify(COLUMNS)},"rows":[
@@ -92,7 +92,7 @@ Rules:
 - programName is the loyalty program used to book. operatingCarrier is the airline flying the plane, not the one selling the ticket. Copy names or codes as the connector gives them. If a trip uses several airlines, list each one, such as "Air Canada, ANA".
 - milesPerPassenger is for one traveler. cabin is economy, premium_economy, business or first.
 - connections lists the connection airports in order, such as "YYZ, NRT". For connecting trips, flightNumber and aircraft list each flight in order too.
-- observedAt is when the source last saw the seats, not the current time.
+- minutesOld is how many minutes ago the source last saw the seats. The connector calls it minutes_old.
 - departureAt and arrivalAt are local airport times with no time zone.
 - taxAmount is in normal currency units (58.30, not 5830). taxScope is per_person, total or unknown.
 - Set "source" to the service that supplied the data.

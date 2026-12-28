@@ -173,7 +173,8 @@ describe('verdict and overall cost', () => {
   it('ranks high fees below a few more points', () => {
     const tax = (amountMinor: number, currency = 'USD') => ({ taxes: { amountMinor, currency, scope: 'total' as const } })
     const items = [offer({ id: 'cad', ...tax(1, 'CAD') }), offer({ id: 'fees', ...tax(80_000) }), offer({ id: 'cheap', milesPerPassenger: 70_000, ...tax(600) })].map((o) => run(o))
-    expect(sortResults(items, 'overall').map((i) => i.offer.id)).toEqual(['cheap', 'fees', 'cad'])
+    expect(sortResults(items, 'overall').map((i) => i.offer.id)).toEqual(['cad', 'cheap', 'fees'])
+    expect(run(offer({ id: 'x', ...tax(100, 'XTS') })).overallMinor).toBeNull()
     expect(items[2]!.overallMinor).toBe(105_600)
   })
 })

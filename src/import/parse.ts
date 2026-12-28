@@ -68,23 +68,27 @@ export type ImportFile = { version: 1; source: string; offers: z.input<typeof of
 const items = z.array(z.unknown()).max(MAX_OFFERS, `at most ${MAX_OFFERS} offers per import`)
 const status = z.string().nullish()
 const namedSchema = z.object({ version: z.literal(1), status, source: text, offers: items })
-const compactSchema = z.object({ version: z.literal(2), status, source: text, columns: z.array(z.enum(COLUMNS)), rows: items })
+const compactSchema = z.object({ version: z.literal(2), status, source: text, columns: z.array(z.enum([...COLUMNS, 'observedAt'])), rows: items })
 
 function readNamed(value: unknown): Offer | string[] {
   const parsed = offerSchema.safeParse(value)
   return parsed.success ? parsed.data : parsed.error.issues.map((i) => `${i.path.join('.') || 'result'}: ${i.message}`)
 }
 
-function readRow(row: unknown, columns: readonly string[]): Offer | string[] {
+const age = z.number().nonnegative().max(5_000_000).nullish().catch(null)
+
+function readRow(row: unknown, columns: readonly string[], receivedAt: Date): Offer | string[] {
   if (typeof row !== 'object' || row === null) return ['is not a list of values']
   if (Array.isArray(row) && row.length !== columns.length) return [`has ${row.length} values, expected ${columns.length}`]
   // Assistants sometimes name every value instead of listing them in column order.
   const named = Array.isArray(row) ? Object.fromEntries(columns.map((name, i) => [name, row[i] as unknown])) : row as Record<string, unknown>
-  const { taxAmount, taxCurrency, taxScope, ...offer } = named
+  const { taxAmount, taxCurrency, taxScope, minutesOld, observedAt = null, ...offer } = named
+  const minutes = age.parse(minutesOld)
+  const seenAt = minutes == null ? observedAt : new Date(receivedAt.getTime() - minutes * 60_000).toISOString()
   const taxes = taxAmount == null || taxCurrency == null
     ? null
     : { amount: taxAmount, currency: taxCurrency, scope: taxScope ?? 'unknown' }
-  return readNamed({ ...offer, taxes })
+  return readNamed({ ...offer, observedAt: seenAt, taxes })
 }
 
 function emptyReason(status: string | null | undefined): string {
@@ -127,7 +131,8 @@ function parseJson(json: string): { value: unknown; cutOff: boolean } | null {
   }
 }
 
-export function parseImport(input: string, now = new Date()): ImportOutcome {
+/** `receivedAt` is when the reply was first imported, so prices keep aging when it is read again later. */
+export function parseImport(input: string, now = new Date(), receivedAt = now): ImportOutcome {
   if (input.length > MAX_IMPORT_CHARS) return { ok: false, errors: ['File is too large (limit 1 MB).'] }
   // The prompt contains a valid example, which must never be shown as a real flight.
   if (input.includes(PROMPT_OPENING) || input.includes(FOLLOW_UP_OPENING)) {
@@ -145,7 +150,7 @@ export function parseImport(input: string, now = new Date()): ImportOutcome {
 
   const { data } = parsed
   const { source } = data
-  const read = 'rows' in data ? data.rows.map((row) => readRow(row, data.columns)) : data.offers.map(readNamed)
+  const read = 'rows' in data ? data.rows.map((row) => readRow(row, data.columns, receivedAt)) : data.offers.map(readNamed)
   const offers = read.filter((r): r is Offer => !Array.isArray(r))
   const problems = read.flatMap((r, i) => (Array.isArray(r) ? r.map((message) => `Result ${i + 1}, ${message}`) : []))
   if (problems.length && !offers.length) return { ok: false, errors: summarize(problems) }

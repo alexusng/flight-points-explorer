@@ -1,9 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { formatDate } from '../domain/dates'
 import { saveKey } from '../domain/flight'
 import { MAX_PASSENGERS } from '../domain/search'
 import { CABIN_LABELS, CABINS, type ImportResult } from '../domain/types'
-import { bestHubRoundTrip, hubTrips, legOf, type HubSearch } from '../hubTrips'
+import { hubTripKey, hubTrips, legOf, MAX_WAIT_HOURS, type HubSearch } from '../hubTrips'
 import type { Library, UpdateLibrary } from '../library'
+import { findPartner } from '../points/partners'
+import { RATES_DATE } from '../points/usd'
 import type { Preferences } from '../preferences'
 import { bestPair, isReturn, missingDirections, type Route } from '../roundTrip'
 import { applyFilters, carriers, evaluate, NO_FILTERS, pricesByDay, sortFlights, type Filters, type SortKey } from '../results'
@@ -28,7 +31,7 @@ type Direction = 'out' | 'back'
 
 const unique = (values: (string | null)[]) => [...new Set(values.filter((v) => v !== null))].sort()
 
-export function Results({ result, passengers, prefs, library, storageFull, onLibrary, route, hubSearch, filters, onFilters, onPassengers, more }: {
+export function Results({ result, passengers, prefs, library, storageFull, onLibrary, route, hubSearch, filters, onFilters, onPassengers, onTryHubs, more }: {
   result: ImportResult
   passengers: number
   prefs: Preferences
@@ -42,6 +45,8 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
   filters: Filters
   onFilters: (filters: Filters) => void
   onPassengers: (passengers: number) => void
+  /** Opens the hub search. Null when the search was limited to certain programs. */
+  onTryHubs: (() => void) | null
   /** Controls for fetching the rest of a search. */
   more: ReactNode
 }) {
@@ -52,7 +57,8 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
   /** The one day to show in each direction, or null for all of them. */
   const [days, setDays] = useState<Record<Direction, string | null>>({ out: null, back: null })
   const wide = useWide()
-  /** Flights the user chose for the round trip, by saveKey. */
+  const [maxWait, setMaxWait] = useState(MAX_WAIT_HOURS)
+  /** What the user chose for the round trip, by saveKey or hubTripKey. */
   const [picks, setPicks] = useState<Record<Direction, string | null>>({ out: null, back: null })
   const { offers, warnings } = result
 
@@ -65,17 +71,17 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
   const groups = sortFlights(whole, sort, descending)
   const by = sort === 'overall' ? 'overall' : 'amex'
   const throughHubs = useMemo(() => {
-    if (!hubSearch) return null
-    const trips = hubTrips(shown, hubSearch, by, passengers, prefs)
-    return { trips, roundTrip: bestHubRoundTrip(trips, by, passengers, prefs) }
-  }, [shown, hubSearch, by, passengers, prefs])
-  const hubCount = throughHubs ? throughHubs.trips.out.length + throughHubs.trips.back.length : 0
+    return hubSearch && hubTrips(shown, hubSearch, by, passengers, prefs, maxWait)
+  }, [shown, hubSearch, by, passengers, prefs, maxWait])
+  const hubCount = throughHubs ? throughHubs.out.length + throughHubs.back.length : 0
   const pair = useMemo(() => {
     if (!route) return null
-    const candidates = (back: boolean, pick: string | null) =>
-      whole.filter(({ offer }) => isReturn(offer, route) === back && (!pick || saveKey(offer) === pick))
-    return bestPair(candidates(false, picks.out), candidates(true, picks.back), by, passengers, prefs)
-  }, [whole, route, picks, by, passengers, prefs])
+    const candidates = (d: Direction) => [
+      ...whole.filter(({ offer }) => isReturn(offer, route) === (d === 'back')).map((item) => ({ key: saveKey(item.offer), journey: [item] })),
+      ...(throughHubs?.[d] ?? []).map((trip) => ({ key: hubTripKey(trip), journey: [trip.first, trip.second] })),
+    ].filter(({ key }) => !picks[d] || key === picks[d]).map(({ journey }) => journey)
+    return bestPair(candidates('out'), candidates('back'), by, passengers, prefs)
+  }, [whole, throughHubs, route, picks, by, passengers, prefs])
   const byDirection = {
     out: groups.filter((g) => !route || !isReturn(g[0]!.offer, route)),
     back: groups.filter((g) => route && isReturn(g[0]!.offer, route)),
@@ -86,6 +92,13 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
   const day = dayPrices.some(({ date, flights }) => flights > 0 && date === days[direction]) ? days[direction] : null
   const listed = day ? inDirection.filter((g) => g[0]!.offer.departureDate === day) : inDirection
   const missing = wholeOffers.length ? missingDirections(wholeOffers, route) : []
+  const canPair = route && (['out', 'back'] as const).every((d) => offers.some((offer) => {
+    const leg = legOf(offer, hubSearch)
+    return leg ? leg.direction === d : isReturn(offer, route) === (d === 'back')
+  }))
+  const programs = unique(wholeOffers.map((o) => o.programName))
+  const thin = !hubSearch && (programs.length === 1 ? `Only ${programs[0]} came back for this route.`
+    : programs.every((name) => findPartner(name)?.via !== null) ? 'None of these programs takes Amex points directly.' : null)
   const { open, dialog } = useFlightDialog({ groups: sortFlights(shown, sort), offers, passengers, prefs, library, storageFull, onLibrary })
   const currencies = new Set(offers.flatMap((o) => o.taxes?.currency ?? []))
   const cabins = new Set(offers.map((o) => o.cabin))
@@ -157,11 +170,20 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
           No {d === 'out' ? 'outbound' : 'return'} flights came back. Use Get more results below to ask for them.
         </p>
       ))}
-      {route && wholeOffers.length > 0 && !missing.length && (
+      {thin && onTryHubs && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-tint px-4 py-3">
+          <p className="text-sm">{thin} Two separate tickets through a hub may give you more choice.</p>
+          <button type="button" className="btn" onClick={onTryHubs}>See hub options</button>
+        </div>
+      )}
+      {canPair && (
         <RoundTripPanel pair={pair} byOverall={sort === 'overall'} passengers={passengers} onOpen={open}
           picked={{ out: picks.out !== null, back: picks.back !== null }} onReset={(d) => setPicks({ ...picks, [d]: null })} />
       )}
-      {hubSearch && throughHubs && <HubTrips {...throughHubs} search={hubSearch} passengers={passengers} onOpen={open} />}
+      {hubSearch && throughHubs && (
+        <HubTrips trips={throughHubs} search={hubSearch} passengers={passengers} maxWait={maxWait} onMaxWait={setMaxWait} onOpen={open}
+          picks={picks} onPick={canPair ? (d, key) => setPicks({ ...picks, [d]: key }) : null} />
+      )}
       <div className="mt-5 lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-8">
         <aside aria-label="Sort and filter" className="mb-4 lg:sticky lg:top-3 lg:-m-1 lg:max-h-[calc(100dvh-1.5rem)] lg:overflow-y-auto lg:p-1">
           <div className="flex items-center justify-between gap-3">
@@ -209,7 +231,7 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
           )}
           {sort === 'overall' && (
             <p className="text-sm text-muted">
-              Counts each point, and any miles you already have, at {prefs.minCents}¢ per Amex point, and adds all fees. Flights with unknown or non-US-dollar fees come last. Change the value in Settings.
+              Counts each point, and any miles you already have, at {prefs.minCents}¢ per Amex point, and adds all fees. Fees in other currencies are converted at rates from {formatDate(RATES_DATE)}. Flights with unknown fees come last. Change the value in Settings.
             </p>
           )}
           {sort === 'fees' && currencies.size > 1 && (
@@ -234,7 +256,7 @@ export function Results({ result, passengers, prefs, library, storageFull, onLib
               <FlightCard key={group[0]!.offer.id} group={group} passengers={passengers} onOpen={open}
                 fare={library.fares[saveKey(group[0]!.offer)]} minCents={prefs.minCents}
                 best={i === 0 && !day && listed.length > 1 && sort === 'amex' && !descending && group[0]!.cost !== null && group[0]!.bookable}
-                action={route && !missing.length && (
+                action={canPair && (
                   <Check label={direction === 'out' ? 'Use for my outbound' : 'Use for my return'} checked={picks[direction] === saveKey(group[0]!.offer)}
                     onChange={(on) => setPicks({ ...picks, [direction]: on ? saveKey(group[0]!.offer) : null })} />
                 )} />

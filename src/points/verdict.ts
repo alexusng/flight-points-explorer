@@ -1,5 +1,6 @@
 import type { AwardOffer } from '../domain/types'
 import type { Evaluated } from '../results'
+import { toUsdMinor } from './usd'
 import { centsPerPoint, totalTaxesMinor } from './value'
 
 export type Verdict = { kind: 'good' | 'fair' | 'cash'; cents: number } | { kind: 'unknown'; reason: string }
@@ -27,11 +28,11 @@ export function judge(item: Evaluated, passengers: number, cashPerTravelerMinor:
   return { kind: cents >= good ? 'good' : cents >= minCents ? 'fair' : 'cash', cents }
 }
 
-/** Points at the owner's minimum value, plus award taxes and Amex's fee. Null unless every part is known in USD. */
+/** Points at the owner's minimum value, plus award taxes and Amex's fee. Approximate when the taxes are in another currency. */
 export function overallCostMinor(
   offer: AwardOffer, passengers: number, amexPoints: number, transferFeeMinor: number, minCents: number,
 ): number | null {
   const taxes = totalTaxesMinor(offer.taxes, passengers)
-  if (taxes === null || offer.taxes?.currency !== 'USD') return null
-  return Math.round(amexPoints * minCents) + taxes + transferFeeMinor
+  const usd = taxes === null || !offer.taxes ? null : toUsdMinor(taxes, offer.taxes.currency)
+  return usd === null ? null : Math.round(amexPoints * minCents) + usd + transferFeeMinor
 }

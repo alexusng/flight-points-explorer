@@ -31,7 +31,7 @@ function restoreSession(): { result: ImportResult; session: Session } | null {
     const session: Session = { ...stored, route: stored.route ?? null, hubSearch: stored.hubSearch ?? null, filters: { ...NO_FILTERS, ...stored.filters } }
     const results = session.imports.flatMap(({ text, at }) => {
       // Read as of now, so flights that have left since the import are flagged.
-      const outcome = parseImport(text)
+      const outcome = parseImport(text, new Date(), new Date(at))
       if (!outcome.ok) return []
       return [{ ...outcome.result, importedAt: at, offers: outcome.result.offers.map((o) => ({ ...o, importedAt: at })) }]
     })
@@ -273,8 +273,14 @@ export function App() {
                   updateDraft({ query: { ...query, passengers } })
                   store(saved.result, { ...saved.session, passengers })
                 }}
+                onTryHubs={saved.session.query?.programs.length ? null : () => {
+                  flushSync(() => setHubsOpen(true))
+                  const summary = document.querySelector<HTMLElement>('#hubs > summary')
+                  summary?.scrollIntoView({ block: 'start' })
+                  summary?.focus({ preventScroll: true })
+                }}
                 more={<>
-                  <details className="panel mt-4" open={hubsOpen} onToggle={(e) => setHubsOpen(e.currentTarget.open)}>
+                  <details id="hubs" className="panel mt-4 scroll-mt-4" open={hubsOpen} onToggle={(e) => setHubsOpen(e.currentTarget.open)}>
                     <summary className="font-semibold">Try nearby hubs</summary>
                     {hubsOpen && (
                       <section aria-label="Try nearby hubs">

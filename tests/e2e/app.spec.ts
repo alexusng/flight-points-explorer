@@ -183,7 +183,9 @@ test('finds trips through a hub and keeps the halves out of the flight list', as
   await page.getByLabel('To', { exact: true }).fill('SGN')
   await page.getByLabel('Trip dates').fill(`${inWords(20)} - ${inWords(30)}`)
   await importText(page, file(offer({ destination: 'SGN', programName: 'United MileagePlus' })))
-  await page.getByText('Try nearby hubs', { exact: true }).click()
+  await expect(page.getByText('Only United MileagePlus came back for this route.')).toBeVisible()
+  await page.getByRole('button', { name: 'See hub options' }).click()
+  await expect(page.locator('#hubs > summary')).toBeFocused()
   const panel = page.getByRole('region', { name: 'Try nearby hubs' })
   await expect(panel.getByRole('button', { name: 'Remove Hong Kong (HKG)' })).toBeVisible()
   await noSidewaysScroll(page)
@@ -193,16 +195,28 @@ test('finds trips through a hub and keeps the halves out of the flight list', as
   await panel.getByText('Type it in or use a file').click()
   const at = (days: number, time: string) => ({ departureDate: inDays(days), departureAt: `${inDays(days)}T${time}` })
   await panel.getByLabel(/Assistant’s reply/).fill(file(
-    offer({ destination: 'HKG', flightNumber: 'CX1', milesPerPassenger: 38000, ...at(20, '10:00'), arrivalAt: `${inDays(21)}T15:00` }),
-    offer({ origin: 'HKG', destination: 'SGN', flightNumber: 'VN1', milesPerPassenger: 9000, ...at(21, '20:00') }),
+    offer({ destination: 'HKG', flightNumber: 'CX1', milesPerPassenger: 38000, durationMinutes: 960, ...at(20, '10:00'), arrivalAt: `${inDays(21)}T15:00` }),
+    offer({ origin: 'HKG', destination: 'SGN', flightNumber: 'VN1', milesPerPassenger: 9000, durationMinutes: 150, taxes: { amount: 780, currency: 'HKD', scope: 'per_person' }, ...at(21, '20:00') }),
     offer({ origin: 'HKG', destination: 'SGN', flightNumber: 'VN2', milesPerPassenger: 5000, ...at(21, '16:00') }),
     offer({ origin: 'SGN', destination: 'HKG', flightNumber: 'VN3', milesPerPassenger: 9000, ...at(30, '08:00'), arrivalAt: `${inDays(30)}T12:00` }),
-    offer({ origin: 'HKG', destination: 'ORD', flightNumber: 'CX2', milesPerPassenger: 40000, ...at(30, '18:00') })))
+    offer({ origin: 'HKG', destination: 'ORD', flightNumber: 'CX2', milesPerPassenger: 40000, ...at(30, '21:00') })))
   await panel.getByRole('button', { name: 'Import', exact: true }).click()
   const hubs = page.getByRole('region', { name: /through a hub/i })
   await expect(hubs).toContainText('5h 0m between flights')
   await expect(hubs).toContainText('47,000')
-  await expect(hubs).toContainText('Cheapest both ways: 96,000 Amex points + $400.00')
+  await expect(hubs).toContainText('23h 30m in all')
+  await expect(hubs).toContainText('+ about $200')
+  await expect(page.getByRole('button', { name: 'See hub options' })).toHaveCount(0)
+  const round = page.getByRole('region', { name: /round trip/i })
+  await expect(round).toContainText('96,000')
+  await expect(round).toContainText('as four one-way awards')
+  await hubs.getByLabel('Longest wait').selectOption('6')
+  await expect(hubs).toContainText('47,000')
+  await expect(hubs).toContainText('No flights here connect in 3 to 6 hours')
+  await hubs.getByLabel('Longest wait').selectOption('24')
+  await page.locator('main section > ol > li').getByLabel('Use for my outbound').check()
+  await expect(round).toContainText('as three one-way awards')
+  await round.getByRole('button', { name: /Use the cheapest instead/ }).click()
   await expect(hubs).not.toContainText('VN2')
   await expect(page.locator('#results-title')).toHaveText('1 flight for 1 traveler')
   await noSidewaysScroll(page)

@@ -75,12 +75,21 @@ describe('parseImport', () => {
 describe('compact rows', () => {
   const example = (() => { const p = buildPrompt(query); return p.slice(p.indexOf('{"version"'), p.indexOf('\n\nRules')) })()
   const row = (JSON.parse(example) as { rows: unknown[][] }).rows[0]!
+  const minutesAgo = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toISOString()
   const reply = (...rows: unknown[][]) => JSON.stringify({ version: 2, source: 'Seats.aero', columns: COLUMNS, rows })
   const ok = (text: string) => { const r = parseImport(text, NOW); if (!r.ok) throw new Error(r.errors.join()); return r.result }
   const change = (name: (typeof COLUMNS)[number], value: unknown) => row.map((v, i) => (COLUMNS[i] === name ? value : v))
 
   it('reads the same values as the named format', () =>
-    expect(ok(example).offers).toEqual(ok(JSON.stringify(EXAMPLE_IMPORT)).offers))
+    expect(ok(example).offers).toEqual(ok(JSON.stringify(EXAMPLE_IMPORT)).offers.map((o) => ({ ...o, observedAt: minutesAgo(95) }))))
+  it('ages prices from when the reply first came in, not from when it is read again', () => {
+    const later = parseImport(example, new Date(NOW.getTime() + 86_400_000), NOW)
+    expect(later.ok && later.result.offers[0]!.observedAt).toBe(minutesAgo(95))
+    expect(ok(reply(change('minutesOld', null))).offers[0]!.observedAt).toBeNull()
+    expect(ok(reply(change('minutesOld', 'an hour'))).offers[0]!.observedAt).toBeNull()
+  })
+  it('still reads replies saved before prices had an age', () =>
+    expect(ok(reply(change('minutesOld', '2027-01-09T00:00:00Z')).replace('"minutesOld"', '"observedAt"')).offers[0]!.observedAt).toBe('2027-01-09T00:00:00Z'))
   describe('rows with named values', () => {
     const named = (flightNumber: string) => ({
       ...Object.fromEntries(COLUMNS.map((name, i) => [name, row[i]])), flightNumber, stops: null,
@@ -116,10 +125,10 @@ describe('compact rows', () => {
     expect(ok(reply(change('taxCurrency', null))).offers[0]?.taxes).toBeNull())
   it('merges batches, skipping repeats and keeping ids unique', () => {
     const first = ok(reply(row, change('flightNumber', 'EX12')))
-    const second = ok(reply(change('observedAt', '2027-01-16T00:00:00Z'), change('flightNumber', 'EX13')))
+    const second = ok(reply(change('minutesOld', 5), change('flightNumber', 'EX13')))
     const merged = mergeImports([mergeImports([first]), second])
     expect(merged.offers.map((o) => o.flightNumber).sort()).toEqual(['EX11', 'EX12', 'EX13'])
-    expect(merged.offers.find((o) => o.flightNumber === 'EX11')?.observedAt).toBe('2027-01-16T00:00:00Z')
+    expect(merged.offers.find((o) => o.flightNumber === 'EX11')?.observedAt).toBe(minutesAgo(5))
     expect(new Set(merged.offers.map((o) => o.id)).size).toBe(3)
   })
 })

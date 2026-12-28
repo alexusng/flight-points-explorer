@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { hubsFor } from '../src/domain/hubs'
 import type { AwardOffer, SearchQuery } from '../src/domain/types'
-import { bestHubRoundTrip, hubTrips, legOf, mergeSearches, type HubSearch } from '../src/hubTrips'
+import { hubTrips, legOf, mergeSearches, type HubSearch } from '../src/hubTrips'
 import { parseImport } from '../src/import/parse'
 import { buildHubPrompt } from '../src/import/prompt'
 import { DEFAULT_PREFS, type Preferences } from '../src/preferences'
 import { evaluate } from '../src/results'
+import { bestPair } from '../src/roundTrip'
 
 const TODAY = '2026-12-26'
 const search: HubSearch = { origin: 'ORD', destination: 'SGN', hubs: ['HKG', 'NRT'], returning: true }
@@ -64,8 +65,29 @@ describe('hub trips', () => {
       offer({ id: 'h2', origin: 'HKG', destination: 'ORD', departureDate: day, departureAt: `${day}T18:00`, arrivalAt: `${day}T19:00` }),
     ]
     const there = [offer(), second('2027-02-02T20:00')]
-    expect(bestHubRoundTrip(trips([...there, ...home('2027-02-15')]), 'amex', 1, DEFAULT_PREFS)?.amexPoints).toBe(96_000)
-    expect(bestHubRoundTrip(trips([...there, ...home('2027-01-15')]), 'amex', 1, DEFAULT_PREFS)).toBeNull()
+    const pair = (offers: AwardOffer[], regular: AwardOffer[] = []) => {
+      const { out, back } = trips(offers)
+      const single = regular.map((o) => [evaluate(o, 1, DEFAULT_PREFS, TODAY)])
+      return bestPair(out.map((t) => [t.first, t.second]), [...back.map((t) => [t.first, t.second]), ...single], 'amex', 1, DEFAULT_PREFS)
+    }
+    expect(pair([...there, ...home('2027-02-15')])?.total.amexPoints).toBe(96_000)
+    expect(pair([...there, ...home('2027-01-15')])).toBeNull()
+    const direct = offer({ id: 'direct', origin: 'SGN', destination: 'ORD', departureDate: '2027-02-15', departureAt: '2027-02-15T09:00', milesPerPassenger: 45_000 })
+    expect(pair([...there, ...home('2027-02-15')], [direct])).toMatchObject({ back: [{ offer: { id: 'direct' } }], total: { amexPoints: 93_000 } })
+  })
+  it('measures the whole trip and spots a night at the hub', () => {
+    const at = (arrivalAt: string, departureAt: string) =>
+      trips([offer({ arrivalAt, durationMinutes: 900 }), second(departureAt, { durationMinutes: 150 })]).out[0]
+    expect(at('2027-02-02T15:00', '2027-02-02T20:00')).toMatchObject({ totalMinutes: 1350, overnight: false })
+    expect(at('2027-02-02T22:00', '2027-02-03T02:00')).toMatchObject({ overnight: false })
+    expect(at('2027-02-02T22:00', '2027-02-03T09:00')).toMatchObject({ overnight: true })
+    expect(at('2027-02-02T01:00', '2027-02-02T09:00')).toMatchObject({ overnight: true })
+    expect(trips([offer(), second('2027-02-02T20:00')]).out[0]!.totalMinutes).toBeNull()
+  })
+  it('leaves out waits longer than the limit', () => {
+    const items = [offer(), second('2027-02-03T09:00')].map((o) => evaluate(o, 1, DEFAULT_PREFS, TODAY))
+    expect(hubTrips(items, search, 'amex', 1, DEFAULT_PREFS, 12).out).toHaveLength(0)
+    expect(hubTrips(items, search, 'amex', 1, DEFAULT_PREFS).out).toHaveLength(1)
   })
   it('adds hubs to an earlier search of the same trip only', () => {
     expect(mergeSearches(search, { ...search, hubs: ['SIN'] }).hubs).toEqual(['HKG', 'NRT', 'SIN'])

@@ -1,4 +1,5 @@
 import type { AwardOffer, SearchQuery } from './domain/types'
+import { toUsdMinor } from './points/usd'
 import { totalTaxesMinor } from './points/value'
 import type { Preferences } from './preferences'
 import { evaluate, type Evaluated } from './results'
@@ -23,6 +24,8 @@ export type TripTotal = {
   shortfall: number | null
   /** One amount per currency, for the whole party. Null when a fee is unknown. */
   fees: { amountMinor: number; currency: string }[] | null
+  /** All fees in US cents. Null when a fee or its exchange rate is unknown. */
+  feesUsdMinor: number | null
   overallMinor: number | null
 }
 
@@ -48,55 +51,56 @@ export function tripTotal(flights: Evaluated[], passengers: number, prefs: Prefe
     else byCurrency.set(taxes.currency, (byCurrency.get(taxes.currency) ?? 0) + amount)
   }
   const fees = known ? [...byCurrency].map(([currency, amountMinor]) => ({ currency, amountMinor })) : null
-  const usdOnly = fees?.every((fee) => fee.currency === 'USD')
+  const feesUsdMinor = fees?.reduce<number | null>((total, fee) => {
+    const usd = toUsdMinor(fee.amountMinor, fee.currency)
+    return total === null || usd === null ? null : total + usd
+  }, 0) ?? null
   return {
     amexPoints,
     shortfall: prefs.amexBalance === null ? null : Math.max(0, amexPoints - prefs.amexBalance),
     fees,
-    overallMinor: fees && usdOnly
-      ? Math.round(sum((c) => c.gross.amexPoints) * prefs.minCents) + fees.reduce((total, fee) => total + fee.amountMinor, 0)
-      : null,
+    feesUsdMinor,
+    overallMinor: feesUsdMinor === null ? null : Math.round(sum((c) => c.gross.amexPoints) * prefs.minCents) + feesUsdMinor,
   }
 }
 
 /** Both times are local to the destination, so they can be compared directly. */
-export function leavesAfterArrival(out: AwardOffer, back: AwardOffer): boolean {
+function leavesAfterArrival(out: AwardOffer, back: AwardOffer): boolean {
   if (out.arrivalAt && back.departureAt) return back.departureAt > out.arrivalAt
   return back.departureDate >= out.departureDate
 }
 
-export type TripPair = { out: Evaluated; back: Evaluated; total: TripTotal }
+/** One way of getting there: a single award, or several flown in order. */
+export type Journey = Evaluated[]
+export type TripPair = { out: Journey; back: Journey; total: TripTotal }
+export type RankBy = 'amex' | 'overall'
 
-/** Keeps the cheapest option for each program and day, which is all a best pair can use. */
-function shortlist(items: Evaluated[], price: (item: Evaluated) => number): Evaluated[] {
-  const best = new Map<string, Evaluated>()
-  for (const item of items) {
-    if (!item.bookable || !item.cost) continue
-    const key = `${item.offer.programName}|${item.offer.departureDate}`
+export const compareTotals = (a: TripTotal, b: TripTotal, by: RankBy) =>
+  (by === 'overall' && a.overallMinor !== b.overallMinor ? (a.overallMinor ?? Infinity) - (b.overallMinor ?? Infinity) : 0) || a.amexPoints - b.amexPoints
+
+/** Keeps the cheapest option for each set of programs and days, which is all a best pair can use. */
+function shortlist(journeys: Journey[], by: RankBy): Journey[] {
+  // Gross points, because miles already held are shared between both directions.
+  const price = (journey: Journey) => journey.reduce((sum, item) => sum + (by === 'overall' ? item.overallMinor ?? Infinity : item.cost!.gross.amexPoints), 0)
+  const best = new Map<string, Journey>()
+  for (const journey of journeys) {
+    if (journey.some((item) => !item.bookable || !item.cost)) continue
+    const key = journey.map(({ offer }) => `${offer.programName}|${offer.departureDate}`).join('|')
     const current = best.get(key)
-    if (!current || price(item) < price(current)) best.set(key, item)
+    if (!current || price(journey) < price(current)) best.set(key, journey)
   }
   return [...best.values()]
 }
 
-/** The cheapest outbound and return that can be flown together. */
-export function bestPair(outs: Evaluated[], backs: Evaluated[], by: 'amex' | 'overall', passengers: number, prefs: Preferences): TripPair | null {
-  // Gross points, because miles already held are shared between both flights.
-  const price = (item: Evaluated) => (by === 'overall' ? item.overallMinor ?? Infinity : item.cost!.gross.amexPoints)
-  const [outList, backList] = [shortlist(outs, price), shortlist(backs, price)]
-  const rank = ({ total }: TripPair) => [by === 'overall' ? total.overallMinor ?? Infinity : total.amexPoints, total.amexPoints] as const
+/** The cheapest way there and back that can be flown together. */
+export function bestPair(outs: Journey[], backs: Journey[], by: RankBy, passengers: number, prefs: Preferences): TripPair | null {
+  const backList = shortlist(backs, by)
   let best: TripPair | null = null
-  for (const out of outList) {
+  for (const out of shortlist(outs, by)) {
     for (const back of backList) {
-      if (!leavesAfterArrival(out.offer, back.offer)) continue
-      const total = tripTotal([out, back], passengers, prefs)
-      if (!total) continue
-      const pair = { out, back, total }
-      if (best) {
-        const [a, b] = [rank(pair), rank(best)]
-        if (a[0] > b[0] || (a[0] === b[0] && a[1] >= b[1])) continue
-      }
-      best = pair
+      if (!leavesAfterArrival(out.at(-1)!.offer, back[0]!.offer)) continue
+      const total = tripTotal([...out, ...back], passengers, prefs)
+      if (total && (!best || compareTotals(total, best.total, by) < 0)) best = { out, back, total }
     }
   }
   return best
